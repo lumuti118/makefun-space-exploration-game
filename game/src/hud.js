@@ -3,7 +3,7 @@
 // discovery log panel, Mara radio line, banners, shop overlay, title/win/stranded.
 import { CONFIG } from './config.js';
 import { fmtClock } from './random.js';
-import { fuelToGoHome, canMakeItHome, fuelMaxOf, hullMaxOf, cargoMaxOf, upgradePrice, scoreOf } from './salvage.js';
+import { fuelToGoHome, canMakeItHome, fuelMaxOf, hullMaxOf, cargoMaxOf, upgradePrice, scoreOf, scoreBreakdown } from './salvage.js';
 import { crewLogText } from './radio.js';
 
 function bar(ctx, x, y, w, h, frac, fill, label, text) {
@@ -28,6 +28,14 @@ export function drawHUD(G, ctx) {
   const H = G.viewH;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
+
+  // Shop open: draw ONLY the shop on an opaque backdrop — the background
+  // HUD stays hidden so nothing bleeds through or collides with the panel.
+  if (G.shopOpen) {
+    drawShop(G, ctx);
+    ctx.restore();
+    return;
+  }
 
   // Top-left: fuel + hull + credits + cargo.
   bar(ctx, 12, 12, 230, 18, ship.fuel / fuelMaxOf(ship), ship.fuel < 25 ? '#ff5a3c' : '#ffb347', 'FUEL', `${Math.ceil(ship.fuel)} / ${fuelMaxOf(ship)}`);
@@ -61,15 +69,23 @@ export function drawHUD(G, ctx) {
     W / 2, 44,
   );
 
-  // Top-right: mission clock + score + ring.
+  // Top-right: mission clock + score + kills + ring.
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'right';
   ctx.fillText(`TIME ${fmtClock(G.time)}`, W - 14, 26);
-  ctx.fillText(`SCORE ${scoreOf(G)}`, W - 14, 44);
+  ctx.fillText(`SCORE ${scoreOf(G)} · KILLS ${ship.kills || 0}`, W - 14, 44);
   ctx.fillStyle = '#9fb4c9';
   ctx.font = '12px monospace';
   ctx.fillText(`RING: ${G.ring.toUpperCase()}`, W - 14, 62);
+
+  // Hostiles inbound: red count under the decision box, only when drones live.
+  if ((G.drones || []).length > 0) {
+    ctx.fillStyle = '#ff5a3c';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`HOSTILES ${G.drones.length}`, W / 2, 66);
+  }
 
   // Right: discovery log panel.
   const logW = 300;
@@ -104,7 +120,7 @@ export function drawHUD(G, ctx) {
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.font = '11px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('WASD thrust · CLICK plot route · E scan · SPACE salvage · X dock · F autopilot · P pause · M mute', 12, H - 12);
+  ctx.fillText('WASD thrust · CLICK plot route · E scan · SPACE fire / salvage · X dock · F autopilot · P pause · M mute', 12, H - 12);
 
   // Context prompt: what to do right here.
   if (G.prompt) {
@@ -163,7 +179,8 @@ function drawShop(G, ctx) {
   const W = G.viewW;
   const H = G.viewH;
   const ship = G.ship;
-  ctx.fillStyle = 'rgba(2, 6, 16, 0.78)';
+  // Opaque backdrop: nothing behind the shop may show through.
+  ctx.fillStyle = 'rgb(2, 6, 16)';
   ctx.fillRect(0, 0, W, H);
   const w = 760;
   const h = 470;
@@ -183,9 +200,9 @@ function drawShop(G, ctx) {
   ctx.fillText(`CREDITS ${ship.credits}    FUEL ${Math.ceil(ship.fuel)} / ${fuelMaxOf(ship)}    HULL ${Math.ceil(ship.hull)} / ${hullMaxOf(ship)}`, W / 2, y + 60);
   ctx.fillStyle = '#9fd4ff';
   ctx.font = '12px monospace';
-  ctx.fillText('Press 1-7 to buy · FUEL 1cr each: press B to buy 20 · X to undock', W / 2, y + 80);
+  ctx.fillText('Press 1-8 to buy · FUEL 1cr each: press B to buy 20 · X to undock', W / 2, y + 80);
   CONFIG.upgrades.forEach((u, i) => {
-    const rowY = y + 104 + i * 44;
+    const rowY = y + 104 + i * 40;
     const level = ship.upgrades[u.id] || 0;
     const price = upgradePrice(ship, u);
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.0)';
@@ -193,20 +210,20 @@ function drawShop(G, ctx) {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 14px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${i + 1}. ${u.name}`, x + 30, rowY + 17);
+    ctx.fillText(`${i + 1}. ${u.name}`, x + 30, rowY + 15);
     ctx.fillStyle = '#9fb4c9';
     ctx.font = '12px monospace';
-    ctx.fillText(u.desc, x + 30, rowY + 33);
+    ctx.fillText(u.desc, x + 30, rowY + 30);
     ctx.fillStyle = '#ffd76a';
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'right';
     const pips = '●'.repeat(level) + '○'.repeat(u.max - level);
-    ctx.fillText(pips, x + w - 130, rowY + 17);
+    ctx.fillText(pips, x + w - 130, rowY + 15);
     ctx.fillStyle = price === null ? '#5a7a92' : ship.credits >= price ? '#7fd4a8' : '#ff8a7a';
-    ctx.fillText(price === null ? 'MAXED' : `${price} cr`, x + w - 30, rowY + 17);
+    ctx.fillText(price === null ? 'MAXED' : `${price} cr`, x + w - 30, rowY + 15);
     ctx.fillStyle = '#9fb4c9';
     ctx.font = '11px monospace';
-    ctx.fillText(price === null ? '' : `next: ${price} cr`, x + w - 30, rowY + 33);
+    ctx.fillText(price === null ? '' : `next: ${price} cr`, x + w - 30, rowY + 30);
   });
   ctx.fillStyle = '#9fb4c9';
   ctx.font = '12px monospace';
@@ -233,7 +250,7 @@ export function drawTitle(G, ctx) {
   ctx.fillText('scan the wrecks, salvage what they hold — and reach the Ark.', W / 2, H / 2 - 4);
   ctx.fillStyle = '#9fd4ff';
   ctx.font = '13px monospace';
-  ctx.fillText('WASD / arrows thrust · CLICK plot a route · E scan (hold) · SPACE salvage (hold)', W / 2, H / 2 + 34);
+  ctx.fillText('WASD / arrows thrust · CLICK plot a route · E scan (hold) · SPACE fire your cannon (hold) / salvage', W / 2, H / 2 + 34);
   ctx.fillText('X dock at Harborlight · F autopilot · P pause · M mute · R restart', W / 2, H / 2 + 56);
   ctx.fillStyle = '#ffd76a';
   ctx.font = 'bold 16px monospace';
@@ -250,13 +267,21 @@ export function drawEnd(G, ctx, kind) {
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   if (kind === 'win') {
+    const bd = scoreBreakdown(G);
     ctx.fillStyle = '#ffd76a';
     ctx.font = 'bold 44px monospace';
     ctx.fillText('THE ARK IS YOURS', W / 2, H / 2 - 60);
     ctx.fillStyle = '#ffffff';
     ctx.font = '16px monospace';
     ctx.fillText('The seed vault of the First Fleet opens. Harborlight will live another century.', W / 2, H / 2 - 20);
-    ctx.fillText(`MISSION TIME ${fmtClock(G.time)}   ·   SCORE ${scoreOf(G)}`, W / 2, H / 2 + 12);
+    ctx.fillText(`MISSION TIME ${fmtClock(G.time)}`, W / 2, H / 2 + 12);
+    ctx.fillStyle = '#9fe8b8';
+    ctx.font = '15px monospace';
+    ctx.fillText(`SALVAGE ${bd.salvage}   ·   KILLS ${G.ship.kills || 0} ×25 = ${bd.kills}`, W / 2, H / 2 + 38);
+    ctx.fillText(`ARK KEYS ${G.ship.fragments} ×500 = ${bd.fragments}   ·   TIME BONUS +${bd.base + bd.timeBonus}`, W / 2, H / 2 + 62);
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(`TOTAL SCORE ${bd.total}`, W / 2, H / 2 + 90);
   } else {
     ctx.fillStyle = '#ff8a7a';
     ctx.font = 'bold 44px monospace';

@@ -3,9 +3,9 @@
 export const CONFIG = {
   seed: 1337,
   // Ship
-  thrustAccel: 95, // px/s^2 at level 0
+  thrustAccel: 150, // px/s^2 at level 0 — fighter-responsive, dogfight feel
   thrustFuelPerSec: 2.4,
-  maxSpeed: 280,
+  maxSpeed: 320,
   shipRadius: 10,
   fuelMax: 100,
   hullMax: 100,
@@ -41,7 +41,7 @@ export const CONFIG = {
   // Rescue
   rescueFuel: 40,
   rescueCargoKept: 0.5,
-  // Shop: 7 upgrades. name, desc, base price, max level, effect per level.
+  // Shop: 8 upgrades. name, desc, base price, max level, effect per level.
   upgrades: [
     { id: 'tank', name: 'TANK', desc: '+40 max fuel', price: 60, max: 3 },
     { id: 'thrusters', name: 'THRUSTERS', desc: '+25% thrust', price: 50, max: 3 },
@@ -50,7 +50,36 @@ export const CONFIG = {
     { id: 'hull', name: 'HULL PLATING', desc: '+30 max hull', price: 55, max: 3 },
     { id: 'cargo', name: 'CARGO RACKS', desc: '+50% cargo', price: 35, max: 3 },
     { id: 'autopilot', name: 'AUTOPILOT', desc: 'Press F: auto-fly to target', price: 70, max: 1 },
+    { id: 'guns', name: 'GUNS', desc: '+1 damage, +15% fire rate', price: 55, max: 3 },
   ],
+  // Combat (REAPER drones): every combat number lives here, never hardcoded.
+  combat: {
+    firstWaveAt: 20, // seconds: first hostile wave
+    waveInterval: 22, // seconds between waves
+    waveSize: { inner: 2, mid: 3, outer: 4 },
+    waveCap: 6, // max live drones
+    spawnDistMin: 520,
+    spawnDistMax: 680,
+    droneSpeed: { inner: 120, mid: 135, outer: 150 },
+    droneHp: { inner: 2, mid: 2, outer: 3 },
+    droneRadius: 12,
+    droneTurn: 2.4, // rad/s max turn rate
+    droneFireRange: 340,
+    droneFireInterval: 2.6,
+    enemyBoltSpeed: 260,
+    enemyBoltDamage: 6,
+    enemyBoltLife: 2.5,
+    droneCollideDamage: 10,
+    droneCollideKnock: 60, // was 140: two simultaneous hits launched the ship
+    // out of the fight at 320 px/s, faster than any drone could chase.
+    gunRange: 420,
+    gunFireInterval: 0.25,
+    gunBoltSpeed: 540,
+    gunBoltLife: 1.2,
+    killScrap: 8,
+    killBounty: 5,
+    killScore: 25,
+  },
   arkFragmentsNeeded: 3,
   // Win: time bonus on top of salvage value.
   winBaseScore: 1000,

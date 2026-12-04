@@ -23,8 +23,8 @@ export function createInput(canvas, G) {
     if (k === 'x') G.tryDock?.();
     if (k === 'f') G.toggleAutopilot?.();
     if (k === 'escape') G.closeOverlays?.();
-    // Number keys buy upgrades in the shop (1-7); B buys 20 fuel.
-    if (G.shopOpen && ['1', '2', '3', '4', '5', '6', '7'].includes(k)) {
+    // Number keys buy upgrades in the shop (1-8); B buys 20 fuel.
+    if (G.shopOpen && ['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) {
       G.buyUpgradeKey?.(Number(k) - 1);
     }
     if (G.shopOpen && k === 'b') G.buyFuelKey?.();

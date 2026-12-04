@@ -57,6 +57,19 @@ export function createAudio() {
     thud() {
       this.blip(90, 0.25, 'sawtooth', 0.16);
     },
+    laser() {
+      // Throttled: at most one laser blip per 0.05s so a held trigger
+      // does not stack into noise.
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (this._laserAt && now - this._laserAt < 50) return;
+      this._laserAt = now;
+      this.blip(1200, 0.08, 'square', 0.08);
+      this.blip(600, 0.06, 'square', 0.06, 0.02);
+    },
+    explosion() {
+      this.blip(70, 0.4, 'sawtooth', 0.18);
+      this.blip(50, 0.3, 'sawtooth', 0.12, 0.05);
+    },
     startThrust() {
       if (this.muted || !this.ensure() || this.thrustNodes) return;
       try {

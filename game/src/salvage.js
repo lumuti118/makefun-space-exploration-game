@@ -175,12 +175,20 @@ export function canReachArk(G) {
   );
 }
 
-export function scoreOf(G) {
+export function scoreBreakdown(G) {
   const ship = G.ship;
-  let score = ship.totalSalvage + ship.credits + ship.fragments * 500;
+  const salvage = ship.totalSalvage + ship.credits;
+  const kills = (ship.kills || 0) * 25;
+  const fragments = ship.fragments * 500;
+  let base = 0;
+  let timeBonus = 0;
   if (G.state === 'win') {
-    const bonus = Math.max(0, CONFIG.timeBonusWindowSec - G.time) / CONFIG.timeBonusWindowSec * CONFIG.timeBonusMax;
-    score += CONFIG.winBaseScore + Math.round(bonus);
+    base = CONFIG.winBaseScore;
+    timeBonus = Math.round((Math.max(0, CONFIG.timeBonusWindowSec - G.time) / CONFIG.timeBonusWindowSec) * CONFIG.timeBonusMax);
   }
-  return Math.round(score);
+  return { salvage, kills, fragments, base, timeBonus, total: salvage + kills + fragments + base + timeBonus };
+}
+
+export function scoreOf(G) {
+  return scoreBreakdown(G).total;
 }

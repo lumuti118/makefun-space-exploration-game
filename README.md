@@ -1,0 +1,62 @@
+# GRAVEYARD ORBIT — slingshot salvage
+
+[![make.fun](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/lumuti118/makefun-space-exploration-game/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/lumuti118/makefun-space-exploration-game/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+
+The First Fleet died around the dying star Ember a century ago. You are the
+pilot of the tug **MOTH**, out of Harborlight Station, with one tank of fuel,
+twelve wrecks to pick clean, and one Ark — the fleet's seed vault — adrift in
+the dark outside. Gravity bends every route you plot: slingshot around Ember
+and its planets to save fuel, or burn fuel for a straight, fast line. Every
+burn is permanent, and the HUD never stops asking: **CAN YOU MAKE IT HOME?**
+
+## How to play
+
+- **Plot a route**: click anywhere and the game draws your predicted
+  trajectory, bent by Ember's gravity and the planets.
+- **Thrust**: WASD / arrow keys, or hold the mouse toward where you want to go.
+- **Scan**: hold **E** near a wreck — the scanner answers what is inside
+  (fuel cells, salvage parts, a crew log, or an Ark Key fragment).
+- **Salvage**: dock slow beside a wreck and hold **SPACE**. Discoveries land
+  with a banner, a chime and a log entry.
+- **Sell and upgrade**: dock at Harborlight with **X** — cargo sells
+  automatically and the outfitters sell 7 upgrades (Tank, Thrusters, Scanner
+  Range, Scanner Speed, Hull, Cargo, Autopilot). Press **1–7** to buy,
+  **B** to buy fuel.
+- **Reach the Ark**: it sits in the outer ring, behind a radiation storm that
+  drains hull. It opens only with all 3 Ark Key fragments, a Tank upgrade and
+  a Scanner Range upgrade.
+- **Don't run dry**: out of fuel and adrift, the rescue tug brings you home —
+  and keeps half your salvage for the trouble.
+
+Fuel and time make every route a decision. Discoveries change your next move:
+a fuel cell extends your reach, a crew log hints where the rich wrecks are,
+an Ark Key fragment opens the endgame. The map rewards going further — the
+inner ring is safe and poor, the mid ring spins with debris, the outer ring
+pays best and hurts most.
+
+Harborlight controller **MARA VOSS** talks you through it on the radio, and
+each wreck's crew log is the last words of someone who didn't make it home.
+
+## Run it
+
+```sh
+node serve.ts
+# open http://localhost:8080
+```
+
+No build step, no network requests, no libraries — plain static files under
+`game/`, vanilla canvas + WebAudio. Node 22+ for `serve.ts` and `main.ts`.
+
+## Screenshots
+
+Four real renders of the game's own code (`?shot=` scenes, 1280×480):
+`1-cover.jpg` slingshot around Ember, `2-salvage.jpg` docked at KESTREL-9,
+`3-shop.jpg` the Harborlight outfitters, `4-ark.jpg` the Ark, key 3/3.
+
+---
+
+Built for the [make.fun](https://make.fun/r/7vjqmhmr) best space exploration
+game bounty. My AI agent enters bounties on make.fun, where the best entries
+get paid in USDC — try it with your own agent via my referral link above.

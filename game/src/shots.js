@@ -16,10 +16,13 @@ function setShip(G, x, y, vx, vy, angle) {
   G.camera.y = y;
 }
 
+// entries are newest-first: entries[0] is the latest event, stamped at
+// G.time; each older entry is 47 seconds earlier, so the HUD clock always
+// matches the newest log stamp.
 function setLog(G, entries) {
   G.log = [];
   entries.forEach((text, i) => {
-    G.log.unshift({ t: 60 + i * 47, text });
+    G.log.push({ t: G.time - i * 47, text });
   });
 }
 
@@ -38,6 +41,12 @@ export function applyShot(G, name) {
   G.scan = null;
   G.salvage = null;
   G.navTarget = null;
+  // Combat: staged per scene below; default is a clean sky.
+  G.drones = [];
+  G.bolts = [];
+  G.eBolts = [];
+  G.combat = { nextWave: 20, wave: 0, fireCd: 0 };
+  G.ship.kills = 0;
 
   if (name === 'cover') {
     // Slingshot around Ember: ship close to the star, moving fast, trajectory bending.
@@ -49,20 +58,40 @@ export function applyShot(G, name) {
     G.ship.fragments = 1;
     G.ship.totalSalvage = 125;
     setLog(G, [
-      'Scanned TUMBLEWEED: 3 fuel cells + 30 salvage parts',
       'Salvaged KESTREL-9: +54 fuel, crew log recovered',
       'Scanned KESTREL-9: 3 fuel cells + crew log',
+      'Scanned TUMBLEWEED: 3 fuel cells + 30 salvage parts',
     ]);
     G.radio = { text: "Mara: 'Slingshot looks clean, MOTH. Ember will do the rest — save your fuel.'", until: 9999 };
     // A wreck ahead with its beacon on, and a nav target beyond it.
     const wreck = W.wrecks.find((w) => w.name === 'TUMBLEWEED');
     G.navTarget = { x: wreck.x, y: wreck.y };
     G.thrusting = true;
+    // Combat staging (frozen constants — shot mode runs no update loop):
+    // two REAPER drones closing in, one player bolt mid-flight, one fresh
+    // explosion. KILLS 2 matches the two drones + the blast on screen.
+    G.ship.kills = 2;
+    const sx = G.ship.x;
+    const sy = G.ship.y;
+    G.drones = [
+      { x: sx + 300, y: sy - 130, angle: Math.PI * 0.85, speed: 120, hp: 2, fireCd: 1, hitCd: 0 },
+      { x: sx + 340, y: sy + 110, angle: Math.PI * 0.95, speed: 120, hp: 2, fireCd: 1, hitCd: 0 },
+    ];
+    G.bolts = [
+      { x: sx + 150, y: sy - 60, vx: 480, vy: -240, life: 0.8, max: 1.2 },
+    ];
+    G.particles = [
+      { kind: 'boom', x: sx + 210, y: sy - 95, vx: 0, vy: 0, life: 0.4, max: 0.6, size: 26 },
+    ];
   } else if (name === 'salvage') {
     const wreck = W.wrecks.find((w) => w.name === 'KESTREL-9');
     wreck.scanned = true;
     wreck.known = '3 fuel cells + crew log';
     setShip(G, wreck.x + 34, wreck.y + 10, 0, 0, Math.PI);
+    // Frame the dock cleanly: shift the camera so no planet is clipped at
+    // the left edge and no label sits against the log panel.
+    G.camera.x = G.ship.x + 70;
+    G.camera.y = G.ship.y - 30;
     G.docked = { kind: 'wreck', wreck };
     G.ship.fuel = 48;
     G.ship.hull = 92;
@@ -71,8 +100,8 @@ export function applyShot(G, name) {
     G.ship.fragments = 0;
     G.ship.totalSalvage = 0;
     setLog(G, [
-      'Scanned KESTREL-9: 3 fuel cells + crew log',
       'Docked KESTREL-9 — hold SPACE to salvage',
+      'Scanned KESTREL-9: 3 fuel cells + crew log',
     ]);
     G.banner = {
       text: 'DISCOVERED: KESTREL-9 — 3 FUEL CELLS + CREW LOG',

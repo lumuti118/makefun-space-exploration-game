@@ -5,11 +5,15 @@
 [![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/lumuti118/makefun-space-exploration-game/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
 
 The First Fleet died around the dying star Ember a century ago. You are the
-pilot of the tug **MOTH**, out of Harborlight Station, with one tank of fuel,
+pilot of the fighter **MOTH**, out of Harborlight Station, with one tank of fuel,
 twelve wrecks to pick clean, and one Ark — the fleet's seed vault — adrift in
 the dark outside. Gravity bends every route you plot: slingshot around Ember
 and its planets to save fuel, or burn fuel for a straight, fast line. Every
 burn is permanent, and the HUD never stops asking: **CAN YOU MAKE IT HOME?**
+
+REAPER drones — the wrecks' defence grid, still flying a war that ended a
+century ago — hunt you between the rings. Hold **SPACE** in free flight to
+fire your cannon; a kill pays salvage and a bounty.
 
 ## How to play
 
@@ -21,9 +25,12 @@ burn is permanent, and the HUD never stops asking: **CAN YOU MAKE IT HOME?**
 - **Salvage**: dock slow beside a wreck and hold **SPACE**. Discoveries land
   with a banner, a chime and a log entry.
 - **Sell and upgrade**: dock at Harborlight with **X** — cargo sells
-  automatically and the outfitters sell 7 upgrades (Tank, Thrusters, Scanner
-  Range, Scanner Speed, Hull, Cargo, Autopilot). Press **1–7** to buy,
+  automatically and the outfitters sell 8 upgrades (Tank, Thrusters, Scanner
+  Range, Scanner Speed, Hull, Cargo, Autopilot, Guns). Press **1–8** to buy,
   **B** to buy fuel.
+- **Fight**: hold **SPACE** in free flight to fire at the nearest REAPER
+  drone (or straight ahead). Kills pay +8 salvage and +5 credits; new waves
+  arrive every 22 seconds.
 - **Reach the Ark**: it sits in the outer ring, behind a radiation storm that
   drains hull. It opens only with all 3 Ark Key fragments, a Tank upgrade and
   a Scanner Range upgrade.
@@ -52,7 +59,7 @@ No build step, no network requests, no libraries — plain static files under
 ## Screenshots
 
 Four real renders of the game's own code (`?shot=` scenes, 1280×480):
-`1-cover.jpg` slingshot around Ember, `2-salvage.jpg` docked at KESTREL-9,
+`1-cover.jpg` slingshot around Ember under drone attack, `2-salvage.jpg` docked at KESTREL-9,
 `3-shop.jpg` the Harborlight outfitters, `4-ark.jpg` the Ark, key 3/3.
 
 ---

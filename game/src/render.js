@@ -32,6 +32,18 @@ export function createRenderer(canvas) {
     };
   }
 
+  // Skip a name label when its anchor falls inside a HUD panel rect —
+  // the body is still drawn, only the text is dropped. Keeps labels from
+  // colliding with the log panel, the decision box or the top-left bars.
+  function labelBlocked(G, sx, sy) {
+    const W = G.viewW;
+    const inRect = (x0, y0, x1, y1) => sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
+    if (inRect(W - 312, 78, W - 12, 210)) return true; // discovery log panel
+    if (inRect(W / 2 - 170, 10, W / 2 + 170, 50)) return true; // decision box
+    if (inRect(12, 12, 242, 52)) return true; // top-left fuel/hull bars
+    return false;
+  }
+
   function drawStarfield(G) {
     const t = G.time;
     for (const s of G.world.stars) {
@@ -113,7 +125,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#dfe9ff';
       ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
       ctx.textAlign = 'center';
-      ctx.fillText(p.name, c.x, c.y + r + 16);
+      if (!labelBlocked(G, c.x, c.y + r + 16)) ctx.fillText(p.name, c.x, c.y + r + 16);
     }
   }
 
@@ -138,7 +150,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#bfe9ff';
     ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText('HARBORLIGHT', c.x, c.y + r + 16);
+    if (!labelBlocked(G, c.x, c.y + r + 16)) ctx.fillText('HARBORLIGHT', c.x, c.y + r + 16);
   }
 
   function drawWreck(G, w) {
@@ -175,7 +187,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = w.scanned ? '#9fd4ff' : '#d8d2c4';
       ctx.font = `${Math.max(10, 11 * G.camera.zoom)}px monospace`;
       ctx.textAlign = 'center';
-      ctx.fillText(w.name, c.x, c.y + r + 14);
+      if (!labelBlocked(G, c.x, c.y + r + 14)) ctx.fillText(w.name, c.x, c.y + r + 14);
     }
   }
 
@@ -201,7 +213,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#cfeeff';
     ctx.font = `bold ${Math.max(11, 13 * G.camera.zoom)}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(a.open ? 'THE ARK — OPEN' : 'THE ARK — LOCKED', c.x, c.y + r + 18);
+    if (!labelBlocked(G, c.x, c.y + r + 18)) ctx.fillText(a.open ? 'THE ARK — OPEN' : 'THE ARK — LOCKED', c.x, c.y + r + 18);
   }
 
   function drawDebris(G) {
@@ -258,34 +270,83 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(ship.angle);
-    // Tug silhouette: hull + cargo arms.
+    // Fighter silhouette: sharp nose, swept-back wings, nose cannon.
     ctx.fillStyle = '#e8e4d8';
     ctx.beginPath();
-    ctx.moveTo(14, 0);
-    ctx.lineTo(-8, -8);
-    ctx.lineTo(-12, -4);
-    ctx.lineTo(-12, 4);
-    ctx.lineTo(-8, 8);
+    ctx.moveTo(17, 0);
+    ctx.lineTo(-10, -11);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-10, 11);
     ctx.closePath();
     ctx.fill();
+    // Nose cannon.
     ctx.fillStyle = '#ff9a3d';
-    ctx.fillRect(-12, -3, 5, 6);
-    ctx.strokeStyle = '#9fb4c9';
-    ctx.lineWidth = 2;
+    ctx.fillRect(10, -1.5, 7, 3);
+    // Cockpit glint.
+    ctx.fillStyle = '#7fd4ff';
     ctx.beginPath();
-    ctx.moveTo(-4, -8);
-    ctx.lineTo(-4, -13);
-    ctx.moveTo(-4, 8);
-    ctx.lineTo(-4, 13);
-    ctx.stroke();
+    ctx.arc(5, 0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
     // Thrust flame.
     if (G.thrusting) {
       ctx.fillStyle = '#ffcf3d';
       ctx.beginPath();
-      ctx.moveTo(-12, -4);
+      ctx.moveTo(-10, -4);
       ctx.lineTo(-22 - Math.random() * 8, 0);
-      ctx.lineTo(-12, 4);
+      ctx.lineTo(-10, 4);
       ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCombat(G) {
+    // Enemy drones: red angular darts with a glow.
+    for (const d of G.drones || []) {
+      const c = worldToScreen(G, d.x, d.y);
+      if (c.x < -30 || c.x > G.viewW + 30 || c.y < -30 || c.y > G.viewH + 30) continue;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+      glow.addColorStop(0, 'rgba(255, 60, 60, 0.5)');
+      glow.addColorStop(1, 'rgba(255, 60, 60, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(-26, -26, 52, 52);
+      ctx.rotate(d.angle);
+      ctx.fillStyle = '#ff4d4d';
+      ctx.beginPath();
+      ctx.moveTo(13, 0);
+      ctx.lineTo(-9, -8);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-9, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd2d2';
+      ctx.beginPath();
+      ctx.arc(2, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Player bolts: cyan streaks along their velocity.
+    ctx.save();
+    ctx.strokeStyle = '#7df3ff';
+    ctx.lineWidth = 2.5;
+    for (const b of G.bolts || []) {
+      const c = worldToScreen(G, b.x, b.y);
+      const m = Math.hypot(b.vx, b.vy) || 1;
+      const tx = (b.vx / m) * 12;
+      const ty = (b.vy / m) * 12;
+      ctx.beginPath();
+      ctx.moveTo(c.x - tx, c.y - ty);
+      ctx.lineTo(c.x, c.y);
+      ctx.stroke();
+    }
+    // Enemy bolts: red orbs.
+    ctx.fillStyle = '#ff5a3c';
+    for (const b of G.eBolts || []) {
+      const c = worldToScreen(G, b.x, b.y);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -295,7 +356,19 @@ export function createRenderer(canvas) {
     for (const p of G.particles) {
       const c = worldToScreen(G, p.x, p.y);
       const a = Math.max(0, p.life / p.max);
-      if (p.kind === 'ping') {
+      if (p.kind === 'boom') {
+        // Expanding ring + fading orange core (explosion).
+        const r = p.size * (1 - a * 0.6);
+        ctx.strokeStyle = `rgba(255, 200, 80, ${a})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, Math.max(1, r), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255, 140, 40, ${a * 0.8})`;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, Math.max(1, p.size * 0.45 * a), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'ping') {
         ctx.strokeStyle = `rgba(120, 220, 255, ${a})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -371,6 +444,7 @@ export function createRenderer(canvas) {
     drawDebris(G);
     drawTrajectory(G);
     drawShip(G);
+    drawCombat(G);
     drawParticles(G);
     drawScanProgress(G);
     drawSalvageProgress(G);

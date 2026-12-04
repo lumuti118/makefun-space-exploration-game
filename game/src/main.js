@@ -15,6 +15,7 @@ import { createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { drawHUD, drawTitle, drawEnd } from './hud.js';
 import { applyShot } from './shots.js';
+import { initCombat, stepCombat, spawnWave } from './combat.js';
 
 const params = new URLSearchParams(window.location.search);
 const shotName = params.get('shot');
@@ -39,8 +40,9 @@ function newShip(G) {
     cargo: 0,
     credits: 0,
     fragments: 0,
+    kills: 0,
     totalSalvage: 0,
-    upgrades: { tank: 0, thrusters: 0, scanRange: 0, scanSpeed: 0, hull: 0, cargo: 0, autopilot: 0 },
+    upgrades: { tank: 0, thrusters: 0, scanRange: 0, scanSpeed: 0, hull: 0, cargo: 0, autopilot: 0, guns: 0 },
   };
 }
 
@@ -73,6 +75,7 @@ function createGame(canvas) {
     rescued: false,
     audio: createAudio(),
   };
+  initCombat(G);
   G.ship = newShip(G);
   G.camera.x = G.ship.x;
   G.camera.y = G.ship.y;
@@ -102,6 +105,7 @@ function startGame() {
   G.time = 0;
   G.ship = newShip(G);
   G.world = buildWorld(SEED);
+  initCombat(G);
   G.log = [];
   G.particles = [];
   G.flags = {};
@@ -121,6 +125,7 @@ function restart() {
   G.time = 0;
   G.ship = newShip(G);
   G.world = buildWorld(SEED);
+  initCombat(G);
   G.log = [];
   G.particles = [];
   G.docked = null;
@@ -244,6 +249,27 @@ function update(G, dt) {
   }
   if (G.state !== 'play') return;
 
+  // Combat: waves, drones, bolts, player cannon (SPACE in free flight).
+  const combatEvents = stepCombat(G, dt);
+  for (const ev of combatEvents) {
+    if (ev.type === 'wave') {
+      setBanner(G, `HOSTILE WAVE — ${ev.count} REAPERS INBOUND`, null, 3);
+      if (!G.flags.firstWave) {
+        G.flags.firstWave = true;
+        setRadio(G, radioFor('firstWave'), 7);
+      }
+    }
+    if (ev.type === 'kill') {
+      G.audio?.explosion();
+      if (!G.flags.firstKill) {
+        G.flags.firstKill = true;
+        setRadio(G, radioFor('firstKill'), 6);
+        setBanner(G, 'REAPER DOWN', '+8 salvage, +5 credits', 3);
+      }
+    }
+    if (ev.type === 'hull-hit') G.audio?.thud();
+  }
+
   // Thrust audio.
   if (G.thrusting) G.audio?.startThrust();
   else G.audio?.stopThrust();
@@ -326,7 +352,7 @@ function update(G, dt) {
   } else if (G.docked.kind === 'wreck') {
     G.prompt = 'Hold SPACE to salvage · X to undock';
   } else if (G.docked.kind === 'station') {
-    G.prompt = 'Shop open — press 1-7 to buy, B for fuel, X to undock';
+    G.prompt = 'Shop open — press 1-8 to buy, B for fuel, X to undock';
   }
 
   // Particles.
@@ -424,6 +450,9 @@ window.__debug = {
   setFuel: (v) => { G.ship.fuel = v; },
   setHull: (v) => { G.ship.hull = v; },
   giveCredits: (v) => { G.ship.credits += v; },
+  spawnWave: () => spawnWave(G),
+  drones: () => G.drones.length,
+  kills: () => G.ship.kills,
   giveFragments: (n) => {
     G.ship.fragments = n;
     if (n >= CONFIG.arkFragmentsNeeded) G.world.ark.open = true;
@@ -457,6 +486,8 @@ window.__debug = {
     credits: G.ship.credits,
     cargo: Math.round(G.ship.cargo),
     fragments: G.ship.fragments,
+    kills: G.ship.kills,
+    drones: G.drones.length,
     score: scoreOf(G),
     docked: G.docked ? G.docked.kind : null,
     shopOpen: G.shopOpen,

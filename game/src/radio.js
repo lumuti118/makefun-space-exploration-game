@@ -14,6 +14,8 @@ export const MARA_LINES = {
   stranded: "Mara: 'Rescue tug is on its way. Half your salvage stays out here. That's the price of empty.'",
   win: "Mara: 'MOTH... you did it. The Ark is ours. Harborlight is cheering so loud I can't hear myself.'",
   debris: "Mara: 'Debris field ahead — those rocks are tumbling. Mind the spin.'",
+  firstWave: "Mara: 'Contacts — Reaper drones, still flying the old war. Guns free, MOTH.'",
+  firstKill: "Mara: 'One down. Their scrap is good salvage. Keep shooting.'",
 };
 
 export function crewLogText(wreckName) {

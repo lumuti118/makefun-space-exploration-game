@@ -1,0 +1,381 @@
+// Render: draw the Ember system on canvas. One job: make space read as places.
+// Starfield parallax, glowing Ember, banded planets, tumbling wrecks, the MOTH tug,
+// thrust particles, scan rings, the bending trajectory line. All canvas, no images.
+import { CONFIG } from './config.js';
+import { planetPos, debrisPos, ringOf } from './world.js';
+import { predictTrajectory } from './physics.js';
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  let emberSprite = null;
+
+  function makeEmberSprite() {
+    const s = document.createElement('canvas');
+    s.width = 320;
+    s.height = 320;
+    const c = s.getContext('2d');
+    const g = c.createRadialGradient(160, 160, 10, 160, 160, 160);
+    g.addColorStop(0, '#fff6d8');
+    g.addColorStop(0.25, '#ffd76a');
+    g.addColorStop(0.5, '#ff9a3d');
+    g.addColorStop(0.75, 'rgba(255, 80, 30, 0.45)');
+    g.addColorStop(1, 'rgba(255, 60, 20, 0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 320, 320);
+    return s;
+  }
+
+  function worldToScreen(G, x, y) {
+    return {
+      x: (x - G.camera.x) * G.camera.zoom + G.viewW / 2,
+      y: (y - G.camera.y) * G.camera.zoom + G.viewH / 2,
+    };
+  }
+
+  function drawStarfield(G) {
+    const t = G.time;
+    for (const s of G.world.stars) {
+      const par = 1 - s.layer * 0.25;
+      const sx = (s.x - G.camera.x * par) % 2600;
+      const sy = (s.y - G.camera.y * par) % 2600;
+      const x = ((sx + 2600) % 2600) - 1300 + G.viewW / 2;
+      const y = ((sy + 2600) % 2600) - 1300 + G.viewH / 2;
+      if (x < -4 || x > G.viewW + 4 || y < -4 || y > G.viewH + 4) continue;
+      const tw = 0.5 + 0.5 * Math.sin(t * 1.5 + s.tw);
+      ctx.globalAlpha = 0.35 + 0.55 * tw * (1 - s.layer * 0.2);
+      ctx.fillStyle = s.layer === 2 ? '#cfe4ff' : '#ffffff';
+      ctx.fillRect(x, y, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawRings(G) {
+    // Radiation storm edge: outer ring boundary.
+    const c = worldToScreen(G, 0, 0);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(150, 80, 255, 0.20)';
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, CONFIG.outerRing * G.camera.zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(150, 80, 255, 0.10)';
+    ctx.lineWidth = 70;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, (CONFIG.outerRing + 45) * G.camera.zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    // Mid ring guide (faint).
+    ctx.strokeStyle = 'rgba(120, 180, 255, 0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, CONFIG.midRing * G.camera.zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEmber(G) {
+    if (!emberSprite) emberSprite = makeEmberSprite();
+    const c = worldToScreen(G, 0, 0);
+    const r = CONFIG.starRadius * G.camera.zoom;
+    const glow = r * 4.6;
+    ctx.drawImage(emberSprite, c.x - glow / 2, c.y - glow / 2, glow, glow);
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff6d8';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffb347';
+    ctx.font = `bold ${Math.max(11, 13 * G.camera.zoom)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText('EMBER', c.x, c.y + r + 18);
+  }
+
+  function drawPlanets(G) {
+    for (const p of G.world.planets) {
+      const pp = planetPos(p, G.time);
+      const c = worldToScreen(G, pp.x, pp.y);
+      const r = p.radius * G.camera.zoom;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Bands.
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - r * 0.3, r * 0.8, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y + r * 0.35, r * 0.7, 1.15 * Math.PI, 1.85 * Math.PI);
+      ctx.stroke();
+      ctx.fillStyle = '#dfe9ff';
+      ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name, c.x, c.y + r + 16);
+    }
+  }
+
+  function drawStation(G) {
+    const s = G.world.station;
+    const c = worldToScreen(G, s.x, s.y);
+    const r = s.radius * G.camera.zoom;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(G.time * 0.15);
+    ctx.strokeStyle = '#7fd4ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-r, -r * 0.35, r * 2, r * 0.7);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#7fd4ff';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#bfe9ff';
+    ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText('HARBORLIGHT', c.x, c.y + r + 16);
+  }
+
+  function drawWreck(G, w) {
+    const c = worldToScreen(G, w.x, w.y);
+    const r = w.radius * G.camera.zoom;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(w.rot + G.time * w.spin);
+    ctx.fillStyle = w.salvaged ? '#4a4a52' : '#9a8f7a';
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.4);
+    ctx.lineTo(-r * 0.3, -r * 0.9);
+    ctx.lineTo(r * 0.7, -r * 0.5);
+    ctx.lineTo(r, r * 0.2);
+    ctx.lineTo(r * 0.2, r * 0.8);
+    ctx.lineTo(-r * 0.6, r * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = w.salvaged ? '#333' : '#ff5a3c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+    // Blinking beacon on unscanned wrecks.
+    if (!w.scanned && !w.salvaged) {
+      const blink = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(G.time * 3 + w.angle));
+      ctx.globalAlpha = blink;
+      ctx.fillStyle = '#ffcf3d';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - r - 6, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (!w.salvaged) {
+      ctx.fillStyle = w.scanned ? '#9fd4ff' : '#d8d2c4';
+      ctx.font = `${Math.max(10, 11 * G.camera.zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(w.name, c.x, c.y + r + 14);
+    }
+  }
+
+  function drawArk(G) {
+    const a = G.world.ark;
+    const c = worldToScreen(G, a.x, a.y);
+    const r = a.radius * G.camera.zoom;
+    const pulse = 0.6 + 0.4 * Math.sin(G.time * 1.2);
+    const glow = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, r * 3);
+    glow.addColorStop(0, `rgba(180, 230, 255, ${0.55 * pulse})`);
+    glow.addColorStop(1, 'rgba(180, 230, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(c.x - r * 3, c.y - r * 3, r * 6, r * 6);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = a.open ? '#cfeeff' : '#5a7a92';
+    ctx.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4);
+    ctx.strokeStyle = '#e8f6ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4);
+    ctx.restore();
+    ctx.fillStyle = '#cfeeff';
+    ctx.font = `bold ${Math.max(11, 13 * G.camera.zoom)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(a.open ? 'THE ARK — OPEN' : 'THE ARK — LOCKED', c.x, c.y + r + 18);
+  }
+
+  function drawDebris(G) {
+    ctx.fillStyle = '#6a6a72';
+    for (const d of G.world.debris) {
+      const p = debrisPos(d, G.time);
+      const c = worldToScreen(G, p.x, p.y);
+      if (c.x < -20 || c.x > G.viewW + 20 || c.y < -20 || c.y > G.viewH + 20) continue;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(d.spin * G.time);
+      ctx.fillRect(-d.radius, -d.radius * 0.6, d.radius * 2, d.radius * 1.2);
+      ctx.restore();
+    }
+  }
+
+  function drawTrajectory(G) {
+    if (G.state !== 'play' || G.shopOpen) return;
+    const pts = predictTrajectory(G.world, G.time, G.ship, CONFIG.trajectorySteps, CONFIG.trajectoryDt);
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.setLineDash([4, 8]);
+    ctx.strokeStyle = 'rgba(140, 220, 255, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const s = worldToScreen(G, p.x, p.y);
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Nav target marker.
+    if (G.navTarget) {
+      const s = worldToScreen(G, G.navTarget.x, G.navTarget.y);
+      ctx.strokeStyle = '#ffd76a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s.x - 14, s.y);
+      ctx.lineTo(s.x + 14, s.y);
+      ctx.moveTo(s.x, s.y - 14);
+      ctx.lineTo(s.x, s.y + 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawShip(G) {
+    const ship = G.ship;
+    const c = worldToScreen(G, ship.x, ship.y);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(ship.angle);
+    // Tug silhouette: hull + cargo arms.
+    ctx.fillStyle = '#e8e4d8';
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-12, -4);
+    ctx.lineTo(-12, 4);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff9a3d';
+    ctx.fillRect(-12, -3, 5, 6);
+    ctx.strokeStyle = '#9fb4c9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.lineTo(-4, -13);
+    ctx.moveTo(-4, 8);
+    ctx.lineTo(-4, 13);
+    ctx.stroke();
+    // Thrust flame.
+    if (G.thrusting) {
+      ctx.fillStyle = '#ffcf3d';
+      ctx.beginPath();
+      ctx.moveTo(-12, -4);
+      ctx.lineTo(-22 - Math.random() * 8, 0);
+      ctx.lineTo(-12, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawParticles(G) {
+    for (const p of G.particles) {
+      const c = worldToScreen(G, p.x, p.y);
+      const a = Math.max(0, p.life / p.max);
+      if (p.kind === 'ping') {
+        ctx.strokeStyle = `rgba(120, 220, 255, ${a})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, p.size * (1 - a * 0.4) * G.camera.zoom, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === 'spark') {
+        ctx.fillStyle = `rgba(255, 220, 120, ${a})`;
+        ctx.fillRect(c.x - p.size / 2, c.y - p.size / 2, p.size, p.size);
+      } else {
+        ctx.fillStyle = `rgba(255, ${140 + Math.floor(80 * a)}, 60, ${a})`;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, p.size * a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawScanProgress(G) {
+    if (!G.scan) return;
+    const w = G.scan.wreck;
+    const c = worldToScreen(G, w.x, w.y);
+    const r = (w.radius + 14) * G.camera.zoom;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120, 220, 255, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * G.scan.progress);
+    ctx.stroke();
+    ctx.fillStyle = '#bfe9ff';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SCANNING…', c.x, c.y - r - 8);
+    ctx.restore();
+  }
+
+  function drawSalvageProgress(G) {
+    if (!G.salvage) return;
+    const w = G.salvage.wreck;
+    const c = worldToScreen(G, w.x, w.y);
+    const r = (w.radius + 14) * G.camera.zoom;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 200, 60, 0.95)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * G.salvage.progress);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SALVAGING…', c.x, c.y - r - 8);
+    ctx.restore();
+  }
+
+  function render(G) {
+    const shakeX = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
+    const shakeY = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    // Deep space background.
+    const bg = ctx.createLinearGradient(0, 0, 0, G.viewH);
+    bg.addColorStop(0, '#05070f');
+    bg.addColorStop(0.6, '#0a0d1d');
+    bg.addColorStop(1, '#120a24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-20, -20, G.viewW + 40, G.viewH + 40);
+    drawStarfield(G);
+    drawRings(G);
+    drawEmber(G);
+    drawPlanets(G);
+    drawStation(G);
+    for (const w of G.world.wrecks) drawWreck(G, w);
+    drawArk(G);
+    drawDebris(G);
+    drawTrajectory(G);
+    drawShip(G);
+    drawParticles(G);
+    drawScanProgress(G);
+    drawSalvageProgress(G);
+    ctx.restore();
+  }
+
+  return { render, worldToScreen };
+}

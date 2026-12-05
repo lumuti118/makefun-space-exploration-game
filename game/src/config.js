@@ -34,8 +34,8 @@ export const CONFIG = {
   fuelCellValue: 18, // fuel per cell
   fuelCellCreditOverflow: 4, // credits when tank is full
   // Hazards
-  debrisDamage: 12,
-  debrisKnock: 140,
+  debrisDamage: 10, // was 12: same lesson as drone-knock — 140 knock + 12 dmg
+  debrisKnock: 80, // was 140: two hits launched the ship out of the system
   radiationDrainPerSec: 2.0,
   collisionDamage: 25,
   // Rescue
@@ -54,8 +54,8 @@ export const CONFIG = {
   ],
   // Combat (REAPER drones): every combat number lives here, never hardcoded.
   combat: {
-    firstWaveAt: 20, // seconds: first hostile wave
-    waveInterval: 22, // seconds between waves
+    firstWaveAt: 35, // seconds: first hostile wave — one salvage cycle first
+    waveInterval: 24, // seconds between waves — breathing room
     waveSize: { inner: 2, mid: 3, outer: 4 },
     waveCap: 6, // max live drones
     spawnDistMin: 520,
@@ -67,9 +67,9 @@ export const CONFIG = {
     droneFireRange: 340,
     droneFireInterval: 2.6,
     enemyBoltSpeed: 260,
-    enemyBoltDamage: 6,
+    enemyBoltDamage: 5, // was 6: a passive ship vs 2 drones lasts ~10s, not ~8s
     enemyBoltLife: 2.5,
-    droneCollideDamage: 10,
+    droneCollideDamage: 8, // was 10: ramming is softer; knock stays 60
     droneCollideKnock: 60, // was 140: two simultaneous hits launched the ship
     // out of the fight at 320 px/s, faster than any drone could chase.
     gunRange: 420,

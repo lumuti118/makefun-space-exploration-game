@@ -81,7 +81,18 @@ export function applyShot(G, name) {
       { x: sx + 150, y: sy - 60, vx: 480, vy: -240, life: 0.8, max: 1.2 },
     ];
     G.particles = [
-      { kind: 'boom', x: sx + 210, y: sy - 95, vx: 0, vy: 0, life: 0.4, max: 0.6, size: 26 },
+      // Double boom, thick rings: the cover explosion reads at a glance.
+      { kind: 'boom', x: sx + 210, y: sy - 95, vx: 0, vy: 0, life: 0.5, max: 0.6, size: 46 },
+      { kind: 'boom', x: sx + 225, y: sy - 80, vx: 0, vy: 0, life: 0.45, max: 0.6, size: 30 },
+      // 8 sparks radiating from the main blast (fixed, deterministic).
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: 90, vy: -70, life: 0.4, max: 0.5, size: 3 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: -80, vy: -60, life: 0.4, max: 0.5, size: 3 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: 70, vy: 80, life: 0.4, max: 0.5, size: 2 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: -60, vy: 90, life: 0.4, max: 0.5, size: 2 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: 110, vy: 10, life: 0.35, max: 0.5, size: 2 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: -110, vy: -10, life: 0.35, max: 0.5, size: 2 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: 10, vy: -110, life: 0.35, max: 0.5, size: 3 },
+      { kind: 'spark', x: sx + 210, y: sy - 95, vx: -10, vy: 110, life: 0.35, max: 0.5, size: 3 },
     ];
   } else if (name === 'salvage') {
     const wreck = W.wrecks.find((w) => w.name === 'KESTREL-9');

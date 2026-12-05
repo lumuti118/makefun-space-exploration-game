@@ -35,12 +35,19 @@ export function createRenderer(canvas) {
   // Skip a name label when its anchor falls inside a HUD panel rect —
   // the body is still drawn, only the text is dropped. Keeps labels from
   // colliding with the log panel, the decision box or the top-left bars.
-  function labelBlocked(G, sx, sy) {
+  // Also skips labels whose text would be clipped by a screen edge.
+  function labelBlocked(G, sx, sy, text) {
     const W = G.viewW;
+    const H = G.viewH;
     const inRect = (x0, y0, x1, y1) => sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
     if (inRect(W - 312, 78, W - 12, 210)) return true; // discovery log panel
     if (inRect(W / 2 - 170, 10, W / 2 + 170, 50)) return true; // decision box
     if (inRect(12, 12, 242, 52)) return true; // top-left fuel/hull bars
+    if (text) {
+      const halfW = ctx.measureText(text).width / 2;
+      if (sx - halfW < 8 || sx + halfW > W - 8) return true;
+      if (sy < 12 || sy > H - 8) return true;
+    }
     return false;
   }
 
@@ -101,7 +108,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#ffb347';
     ctx.font = `bold ${Math.max(11, 13 * G.camera.zoom)}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText('EMBER', c.x, c.y + r + 18);
+    if (!labelBlocked(G, c.x, c.y + r + 18, 'EMBER')) ctx.fillText('EMBER', c.x, c.y + r + 18);
   }
 
   function drawPlanets(G) {
@@ -125,7 +132,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#dfe9ff';
       ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
       ctx.textAlign = 'center';
-      if (!labelBlocked(G, c.x, c.y + r + 16)) ctx.fillText(p.name, c.x, c.y + r + 16);
+      if (!labelBlocked(G, c.x, c.y + r + 16, p.name)) ctx.fillText(p.name, c.x, c.y + r + 16);
     }
   }
 
@@ -150,7 +157,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#bfe9ff';
     ctx.font = `bold ${Math.max(10, 12 * G.camera.zoom)}px monospace`;
     ctx.textAlign = 'center';
-    if (!labelBlocked(G, c.x, c.y + r + 16)) ctx.fillText('HARBORLIGHT', c.x, c.y + r + 16);
+    if (!labelBlocked(G, c.x, c.y + r + 16, 'HARBORLIGHT')) ctx.fillText('HARBORLIGHT', c.x, c.y + r + 16);
   }
 
   function drawWreck(G, w) {
@@ -187,7 +194,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = w.scanned ? '#9fd4ff' : '#d8d2c4';
       ctx.font = `${Math.max(10, 11 * G.camera.zoom)}px monospace`;
       ctx.textAlign = 'center';
-      if (!labelBlocked(G, c.x, c.y + r + 14)) ctx.fillText(w.name, c.x, c.y + r + 14);
+      if (!labelBlocked(G, c.x, c.y + r + 14, w.name)) ctx.fillText(w.name, c.x, c.y + r + 14);
     }
   }
 
@@ -213,7 +220,8 @@ export function createRenderer(canvas) {
     ctx.fillStyle = '#cfeeff';
     ctx.font = `bold ${Math.max(11, 13 * G.camera.zoom)}px monospace`;
     ctx.textAlign = 'center';
-    if (!labelBlocked(G, c.x, c.y + r + 18)) ctx.fillText(a.open ? 'THE ARK — OPEN' : 'THE ARK — LOCKED', c.x, c.y + r + 18);
+    const arkLabel = a.open ? 'THE ARK — OPEN' : 'THE ARK — LOCKED';
+    if (!labelBlocked(G, c.x, c.y + r + 18, arkLabel)) ctx.fillText(arkLabel, c.x, c.y + r + 18);
   }
 
   function drawDebris(G) {
@@ -357,10 +365,11 @@ export function createRenderer(canvas) {
       const c = worldToScreen(G, p.x, p.y);
       const a = Math.max(0, p.life / p.max);
       if (p.kind === 'boom') {
-        // Expanding ring + fading orange core (explosion).
+        // Expanding ring + fading orange core (explosion). Big booms
+        // draw a thick ring so the blast reads at a glance.
         const r = p.size * (1 - a * 0.6);
         ctx.strokeStyle = `rgba(255, 200, 80, ${a})`;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = Math.max(3, p.size / 8);
         ctx.beginPath();
         ctx.arc(c.x, c.y, Math.max(1, r), 0, Math.PI * 2);
         ctx.stroke();

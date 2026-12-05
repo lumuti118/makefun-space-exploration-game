@@ -72,10 +72,20 @@ export function buildWorld(seed) {
   };
   // Mid-ring rotating debris (hazard). Angle advances with mission time.
   const debris = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 34; i++) {
     debris.push({
       angle: rng() * Math.PI * 2,
       orbit: range(rng, 560, 940),
+      radius: range(rng, 4, 9),
+      speed: range(rng, 0.05, 0.12) * (rng() < 0.5 ? 1 : -1),
+      spin: range(rng, -1, 1),
+    });
+  }
+  // Outer-ring debris (new in v3): the outer lanes were radiation-only.
+  for (let i = 0; i < 10; i++) {
+    debris.push({
+      angle: rng() * Math.PI * 2,
+      orbit: range(rng, 1050, 1480),
       radius: range(rng, 4, 9),
       speed: range(rng, 0.05, 0.12) * (rng() < 0.5 ? 1 : -1),
       spin: range(rng, -1, 1),

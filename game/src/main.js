@@ -3,7 +3,7 @@
 // Wires input, physics, scan, salvage, radio, audio, render and HUD together.
 import { CONFIG } from './config.js';
 import { buildWorld, ringOf } from './world.js';
-import { stepShip, addLog } from './physics.js';
+import { stepShip, addLog, gravityAt } from './physics.js';
 import { updateScan, nearestWreckInRange } from './scan.js';
 import {
   updateSalvage, dockableWreck, nearStation, sellCargo, buyFuel, buyUpgrade,
@@ -171,6 +171,7 @@ function tryDock() {
   }
   if (nearStation(G)) {
     G.docked = { kind: 'station' };
+    G.autopilot = false; // docking disengages autopilot
     const sold = sellCargo(G);
     if (sold > 0) setBanner(G, `SOLD SALVAGE — +${sold} CREDITS`, 'Harborlight pays on the barrelhead', 3);
     G.shopOpen = true;
@@ -180,6 +181,7 @@ function tryDock() {
   const wreck = dockableWreck(G);
   if (wreck) {
     G.docked = { kind: 'wreck', wreck };
+    G.autopilot = false; // docking disengages autopilot
     setBanner(G, `DOCKED — ${wreck.name}`, wreck.scanned ? 'Hold SPACE to salvage' : 'Hold E to scan first', 3);
   }
 }
@@ -196,8 +198,12 @@ function toggleAutopilot() {
   }
 }
 
+// Acceleration controller with gravity feedforward: thrust only when the
+// velocity error is worth correcting, so the autopilot coasts instead of
+// burning fuel on every frame. Never thrusts while docked or shopping.
 function autopilotThrust(G) {
   if (!G.autopilot || !G.navTarget) return null;
+  if (G.docked || G.shopOpen) return null;
   const ship = G.ship;
   const dx = G.navTarget.x - ship.x;
   const dy = G.navTarget.y - ship.y;
@@ -212,12 +218,32 @@ function autopilotThrust(G) {
     }
     return { x: -ship.vx / sp, y: -ship.vy / sp };
   }
-  const desiredSpeed = Math.min(150, d * 0.5);
-  const dvx = (dx / d) * desiredSpeed - ship.vx;
-  const dvy = (dy / d) * desiredSpeed - ship.vy;
-  const m = Math.hypot(dvx, dvy);
-  if (m < 8) return null;
-  return { x: dvx / m, y: dvy / m };
+  const desiredSpeed = Math.min(200, d * 0.5);
+  let ux = dx / d;
+  let uy = dy / d;
+  // Star-avoidance: Ember sits at 0,0. If it is within 300px and the
+  // desired heading points at it, steer tangentially and orbit the star
+  // until the direct path is clear again. (Measured in test-play: the
+  // 260px trigger let the ship dip to 122px from the star — 300px buys
+  // a wider margin over the 80px hit radius.)
+  const ds = Math.hypot(ship.x, ship.y);
+  if (ds < 300 && ds > 0.01) {
+    const toStarX = -ship.x / ds;
+    const toStarY = -ship.y / ds;
+    if (ux * toStarX + uy * toStarY > 0.3) {
+      const tx = -ship.y / ds;
+      const ty = ship.x / ds;
+      const side = (tx * ux + ty * uy) >= 0 ? 1 : -1;
+      ux = tx * side;
+      uy = ty * side;
+    }
+  }
+  const g = gravityAt(G.world, G.time, ship.x, ship.y);
+  const ax = ((ux * desiredSpeed) - ship.vx) / 0.6 - g.ax;
+  const ay = ((uy * desiredSpeed) - ship.vy) / 0.6 - g.ay;
+  const m = Math.hypot(ax, ay);
+  if (m < 12) return null; // close to the desired velocity: coast, save fuel
+  return { x: ax / m, y: ay / m };
 }
 
 function update(G, dt) {

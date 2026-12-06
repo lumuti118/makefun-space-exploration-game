@@ -1,4 +1,4 @@
-# GRAVEYARD ORBIT — slingshot salvage
+# GRAVEYARD ORBIT — slingshot salvage: 1 tank, 12 wrecks, 44 debris, 3 rings, 8 upgrades, 1 Ark
 
 [![make.fun](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
 [![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/lumuti118/makefun-space-exploration-game/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
@@ -13,15 +13,27 @@ burn is permanent, and the HUD never stops asking: **CAN YOU MAKE IT HOME?**
 
 REAPER drones — the wrecks' defence grid, still flying a war that ended a
 century ago — hunt you between the rings. Hold **SPACE** in free flight to
-fire your cannon; a kill pays salvage and a bounty.
+fire your cannon; a kill pays salvage and a bounty. Close drones (< 420px)
+wear a red glow ring and a REAPER label, so the threat never hides in the
+starfield.
+
+The HUD keeps the run legible: an **OBJECTIVES** block (wrecks salvaged,
+Ark Key fragments, and the nearest unscanned wreck to chase next), a
+**ROUTE → target: ~N FUEL** preview under the decision box whenever a route
+is plotted, a thick dashed route line that reads **SLINGSHOT** where it
+threads Ember's gravity-assist belt, an expanding pulse ring while the
+scanner runs, and an orange exhaust trail behind the ship under thrust.
 
 ## How to play
 
 - **Plot a route**: click anywhere and the game draws your predicted
-  trajectory, bent by Ember's gravity and the planets.
+  trajectory, bent by Ember's gravity and the planets — plus a thick dashed
+  route line to the target and a **~N FUEL** estimate for the trip.
+  Autopilot (**F**, after buying it) flies the same route for you.
 - **Thrust**: WASD / arrow keys, or hold the mouse toward where you want to go.
 - **Scan**: hold **E** near a wreck — the scanner answers what is inside
-  (fuel cells, salvage parts, a crew log, or an Ark Key fragment).
+  (fuel cells, salvage parts, a crew log, or an Ark Key fragment), with an
+  expanding pulse ring showing the scan reaching across its range.
 - **Salvage**: dock slow beside a wreck and hold **SPACE**. Discoveries land
   with a banner, a chime and a log entry.
 - **Sell and upgrade**: dock at Harborlight with **X** — cargo sells
@@ -60,7 +72,9 @@ No build step, no network requests, no libraries — plain static files under
 
 Four real renders of the game's own code (`?shot=` scenes, 1280×480):
 `1-cover.jpg` slingshot around Ember under drone attack, `2-salvage.jpg` docked at KESTREL-9,
-`3-shop.jpg` the Harborlight outfitters, `4-ark.jpg` the Ark, key 3/3.
+`3-shop.jpg` the Harborlight outfitters, `4-ark.jpg` the Ark, key 3/3. Every
+shot shows the OBJECTIVES block; the cover and Ark shots show the plotted
+route line and its fuel preview.
 
 ---
 

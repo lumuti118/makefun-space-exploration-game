@@ -63,6 +63,14 @@ export function applyShot(G, name) {
       'Scanned TUMBLEWEED: 3 fuel cells + 30 salvage parts',
     ]);
     G.radio = { text: "Mara: 'Slingshot looks clean, MOTH. Ember will do the rest — save your fuel.'", until: 9999 };
+    // Staged log says KESTREL-9 was salvaged and TUMBLEWEED scanned — stage
+    // the wrecks to match, so the OBJECTIVES block agrees with the log (and
+    // the salvaged wreck drops its label, unstacking it from the REAPER tag).
+    const kestrel = W.wrecks.find((w) => w.name === 'KESTREL-9');
+    kestrel.scanned = true;
+    kestrel.salvaged = true;
+    const tumble = W.wrecks.find((w) => w.name === 'TUMBLEWEED');
+    tumble.scanned = true;
     // A wreck ahead with its beacon on, and a nav target beyond it.
     const wreck = W.wrecks.find((w) => w.name === 'TUMBLEWEED');
     G.navTarget = { x: wreck.x, y: wreck.y };
@@ -132,6 +140,10 @@ export function applyShot(G, name) {
     G.ship.fragments = 1;
     G.ship.totalSalvage = 160;
     G.ship.upgrades.tank = 1;
+    // Staged log salvaged MERIDIAN — stage it so the (hidden) state stays truthful.
+    const meridian = W.wrecks.find((w) => w.name === 'MERIDIAN');
+    meridian.scanned = true;
+    meridian.salvaged = true;
     setLog(G, [
       'Sold salvage at Harborlight: +160 credits',
       'Salvaged MERIDIAN: +60 salvage, crew log recovered',
@@ -148,6 +160,13 @@ export function applyShot(G, name) {
     G.ship.fragments = 3;
     G.ship.totalSalvage = 540;
     W.ark.open = true;
+    // Staged log salvaged all three key wrecks — stage them salvaged +
+    // scanned so OBJECTIVES (3/12, ARK KEY 3/3) agrees with the log.
+    for (const name of ['SABLE', "WIDOW'S WALK", 'HOLLOW SAINT']) {
+      const w = W.wrecks.find((r) => r.name === name);
+      w.scanned = true;
+      w.salvaged = true;
+    }
     G.navTarget = { x: ark.x, y: ark.y };
     setLog(G, [
       'Salvaged HOLLOW SAINT: ARK KEY 3/3 — the Ark is open',

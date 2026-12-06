@@ -22,12 +22,76 @@ function bar(ctx, x, y, w, h, frac, fill, label, text) {
   ctx.fillText(text, x + w - 5, y + h - 4);
 }
 
+// Objectives: what the run has banked, and the nearest unscanned wreck.
+// THE ARK once all 3 key fragments are held.
+function objectivesOf(G) {
+  const wrecks = G.world.wrecks;
+  const wrecksSalvaged = wrecks.filter((w) => w.salvaged).length;
+  const fragments = G.ship.fragments;
+  let next = 'THE ARK';
+  if (fragments < CONFIG.arkFragmentsNeeded) {
+    let best = null;
+    let bestD = Infinity;
+    for (const w of wrecks) {
+      if (w.scanned || w.salvaged) continue;
+      const d = Math.hypot(w.x - G.ship.x, w.y - G.ship.y);
+      if (d < bestD) { bestD = d; best = w; }
+    }
+    if (!best) {
+      for (const w of wrecks) {
+        if (w.salvaged) continue;
+        const d = Math.hypot(w.x - G.ship.x, w.y - G.ship.y);
+        if (d < bestD) { bestD = d; best = w; }
+      }
+    }
+    if (best) next = best.name;
+  }
+  return { wrecksSalvaged, fragments, next };
+}
+
+// Name the nav target from the nearest named body (wreck / station / Ark).
+function navTargetName(G) {
+  const t = G.navTarget;
+  let best = 'WAYPOINT';
+  let bestD = 90;
+  for (const w of G.world.wrecks) {
+    const d = Math.hypot(t.x - w.x, t.y - w.y);
+    if (d < bestD) { bestD = d; best = w.name; }
+  }
+  const ds = Math.hypot(t.x - G.world.station.x, t.y - G.world.station.y);
+  if (ds < bestD) { bestD = ds; best = 'HARBORLIGHT'; }
+  const da = Math.hypot(t.x - G.world.ark.x, t.y - G.world.ark.y);
+  if (da < bestD) { best = 'THE ARK'; }
+  return best;
+}
+
+// Route fuel preview — calibrated from measured autopilot burns. The
+// autopilot accelerates to cruise min(200, d*0.5) px/s and brakes to a stop;
+// each px/s of delta-v costs thrustFuelPerSec / thrustAccel fuel
+// (2.4 / 150 = 0.016). Measured: 660px to TUMBLEWEED cost 6–7 fuel in v3,
+// 8 in v4 — the +1 covers mid-course corrections. Gravity assist is free,
+// so this is a "~" estimate, not a promise.
+function routeFuelEstimate(G) {
+  const d = Math.hypot(G.navTarget.x - G.ship.x, G.navTarget.y - G.ship.y);
+  const cruise = Math.min(200, d * 0.5);
+  return Math.max(1, Math.ceil((CONFIG.thrustFuelPerSec / CONFIG.thrustAccel) * 2 * cruise) + 1);
+}
+
+function routePreviewOf(G) {
+  return { name: navTargetName(G), fuel: routeFuelEstimate(G) };
+}
+
 export function drawHUD(G, ctx) {
   const ship = G.ship;
   const W = G.viewW;
   const H = G.viewH;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
+
+  // Objectives + route data: fresh every HUD frame (also feeds
+  // window.__game.objectives / .routePreview for the play-test).
+  G.objectives = objectivesOf(G);
+  G.routePreview = G.navTarget ? routePreviewOf(G) : null;
 
   // Shop open: draw ONLY the shop on an opaque backdrop — the background
   // HUD stays hidden so nothing bleeds through or collides with the panel.
@@ -79,12 +143,21 @@ export function drawHUD(G, ctx) {
   ctx.font = '12px monospace';
   ctx.fillText(`RING: ${G.ring.toUpperCase()}`, W - 14, 62);
 
+  // Route fuel preview: what the plotted route costs, under the decision box.
+  if (G.navTarget && G.routePreview) {
+    ctx.fillStyle = '#7fd4ff';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`ROUTE → ${G.routePreview.name}: ~${G.routePreview.fuel} FUEL`, W / 2, 66);
+  }
+
   // Hostiles inbound: red count under the decision box, only when drones live.
+  // Drops a line when the route preview occupies y=66.
   if ((G.drones || []).length > 0) {
     ctx.fillStyle = '#ff5a3c';
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`HOSTILES ${G.drones.length}`, W / 2, 66);
+    ctx.fillText(`HOSTILES ${G.drones.length}`, W / 2, G.navTarget ? 84 : 66);
   }
 
   // Right: discovery log panel.
@@ -115,6 +188,28 @@ export function drawHUD(G, ctx) {
     ctx.textAlign = 'center';
     ctx.fillText(G.radio.text, W / 2, H - 40, rw - 16);
   }
+
+  // Bottom-left: objectives block, above the controls hint.
+  // Narrow (240px) so it never touches the centered radio line (starts x=260).
+  const obj = G.objectives;
+  const obX = 12;
+  const obW = 240;
+  const obH = 76;
+  const obY = H - 28 - obH;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(obX, obY, obW, obH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(obX + 0.5, obY + 0.5, obW, obH);
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('OBJECTIVES', obX + 8, obY + 16);
+  ctx.fillStyle = '#dfe9ff';
+  ctx.font = '11px monospace';
+  ctx.fillText(`WRECKS ${obj.wrecksSalvaged} / ${G.world.wrecks.length} SALVAGED`, obX + 8, obY + 34);
+  ctx.fillText(`ARK KEY ${obj.fragments} / ${CONFIG.arkFragmentsNeeded}`, obX + 8, obY + 50);
+  ctx.fillText(`NEXT: ${obj.next}`, obX + 8, obY + 66);
 
   // Bottom-left: controls hint.
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
@@ -242,7 +337,7 @@ export function drawTitle(G, ctx) {
   ctx.fillText('GRAVEYARD ORBIT', W / 2, H / 2 - 120);
   ctx.fillStyle = '#7fd4ff';
   ctx.font = 'bold 18px monospace';
-  ctx.fillText('SLINGSHOT SALVAGE — 1 TANK · 12 WRECKS · 1 ARK', W / 2, H / 2 - 88);
+  ctx.fillText('SLINGSHOT SALVAGE — 1 TANK · 12 WRECKS · 44 DEBRIS · 1 ARK', W / 2, H / 2 - 88);
   ctx.fillStyle = '#ffffff';
   ctx.font = '15px monospace';
   ctx.fillText('The First Fleet died around the dying star Ember a century ago.', W / 2, H / 2 - 48);

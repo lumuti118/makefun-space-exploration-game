@@ -16,6 +16,7 @@ import { createRenderer } from './render.js';
 import { drawHUD, drawTitle, drawEnd } from './hud.js';
 import { applyShot } from './shots.js';
 import { initCombat, stepCombat, spawnWave } from './combat.js';
+import { mulberry32 } from './random.js';
 
 const params = new URLSearchParams(window.location.search);
 const shotName = params.get('shot');
@@ -73,6 +74,13 @@ function createGame(canvas) {
     ring: 'inner',
     flags: {},
     rescued: false,
+    // v4 HUD/render state (fresh every frame by drawHUD / render / updateScan).
+    objectives: null,
+    routePreview: null,
+    routeDrawn: false,
+    reaperNear: 0,
+    scanPulse: 0,
+    exhaustRng: mulberry32(SEED ^ 0x51ab),
     audio: createAudio(),
   };
   initCombat(G);
@@ -110,6 +118,11 @@ function startGame() {
   G.particles = [];
   G.flags = {};
   G.rescued = false;
+  G.objectives = null;
+  G.routePreview = null;
+  G.routeDrawn = false;
+  G.reaperNear = 0;
+  G.scanPulse = 0;
   addLog(G, 'Departed Harborlight — 12 wrecks, 1 Ark, 1 tank of fuel');
   setRadio(G, radioFor('start'), 8);
 }
@@ -136,6 +149,11 @@ function restart() {
   G.crewCard = null;
   G.flags = {};
   G.rescued = false;
+  G.objectives = null;
+  G.routePreview = null;
+  G.routeDrawn = false;
+  G.reaperNear = 0;
+  G.scanPulse = 0;
   startGame();
 }
 
@@ -517,6 +535,12 @@ window.__debug = {
     score: scoreOf(G),
     docked: G.docked ? G.docked.kind : null,
     shopOpen: G.shopOpen,
+    // v4 HUD/render state, for the play-test to read without scraping canvas.
+    objectives: G.objectives ? { ...G.objectives } : null,
+    routePreview: G.routePreview ? { ...G.routePreview } : null,
+    routeDrawn: G.routeDrawn,
+    reaperNear: G.reaperNear,
+    scanPulse: Math.round((G.scanPulse || 0) * 100) / 100,
     log: G.log.slice(0, 3).map((e) => e.text),
     upgrades: { ...G.ship.upgrades },
   }),

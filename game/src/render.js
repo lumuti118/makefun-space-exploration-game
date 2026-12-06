@@ -4,6 +4,8 @@
 import { CONFIG } from './config.js';
 import { planetPos, debrisPos, ringOf } from './world.js';
 import { predictTrajectory } from './physics.js';
+import { scanRangeOf } from './scan.js';
+import { mulberry32 } from './random.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -269,6 +271,40 @@ export function createRenderer(canvas) {
       ctx.lineTo(s.x, s.y + 14);
       ctx.stroke();
     }
+    // Route line: thick dashed line from the ship straight to the nav target.
+    if (G.navTarget) {
+      const from = worldToScreen(G, G.ship.x, G.ship.y);
+      const to = worldToScreen(G, G.navTarget.x, G.navTarget.y);
+      ctx.save();
+      ctx.setLineDash([10, 6]);
+      ctx.strokeStyle = '#7fd4ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      G.routeDrawn = true;
+      // Slingshot: if the straight route passes through Ember's
+      // gravity-assist belt (within 300px of the star), label the
+      // closest-approach point on the segment.
+      const dx = G.navTarget.x - G.ship.x;
+      const dy = G.navTarget.y - G.ship.y;
+      const len2 = dx * dx + dy * dy;
+      if (len2 > 0) {
+        const t = Math.max(0, Math.min(1, (-(G.ship.x * dx + G.ship.y * dy)) / len2));
+        const cx = G.ship.x + dx * t;
+        const cy = G.ship.y + dy * t;
+        if (Math.hypot(cx, cy) < 300) {
+          const s = worldToScreen(G, cx, cy);
+          ctx.fillStyle = '#ffd76a';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          if (!labelBlocked(G, s.x, s.y - 8, 'SLINGSHOT')) ctx.fillText('SLINGSHOT', s.x, s.y - 8);
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -306,10 +342,35 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     ctx.restore();
+    // Exhaust trail: 3 fading orange particles behind the ship each frame
+    // while thrusting. Deterministic: seeded RNG on G, never Math.random.
+    if (G.thrusting) {
+      if (!G.exhaustRng) G.exhaustRng = mulberry32(CONFIG.seed + 777);
+      const rng = G.exhaustRng;
+      const bx = Math.cos(ship.angle);
+      const by = Math.sin(ship.angle);
+      const px = -by;
+      const py = bx;
+      for (let i = 0; i < 3; i++) {
+        if (G.particles.length > 380) break;
+        const off = (rng() - 0.5) * 8;
+        G.particles.push({
+          kind: 'thrust',
+          x: ship.x - bx * 14 + px * off,
+          y: ship.y - by * 14 + py * off,
+          vx: -bx * 60 + (rng() - 0.5) * 30,
+          vy: -by * 60 + (rng() - 0.5) * 30,
+          life: 0.35,
+          max: 0.35,
+          size: 2 + rng() * 2,
+        });
+      }
+    }
   }
 
   function drawCombat(G) {
     // Enemy drones: red angular darts with a glow.
+    let near = 0;
     for (const d of G.drones || []) {
       const c = worldToScreen(G, d.x, d.y);
       if (c.x < -30 || c.x > G.viewW + 30 || c.y < -30 || c.y > G.viewH + 30) continue;
@@ -334,7 +395,24 @@ export function createRenderer(canvas) {
       ctx.arc(2, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      // Close drone (<420px from the ship): red glow ring + REAPER label
+      // so the threat reads at a glance instead of hiding in the starfield.
+      if (Math.hypot(d.x - G.ship.x, d.y - G.ship.y) < 420) {
+        near++;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 90, 60, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 20 * G.camera.zoom, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ff5a3c';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('REAPER', c.x, c.y - 24 * G.camera.zoom);
+        ctx.restore();
+      }
     }
+    G.reaperNear = near;
     // Player bolts: cyan streaks along their velocity.
     ctx.save();
     ctx.strokeStyle = '#7df3ff';
@@ -401,6 +479,14 @@ export function createRenderer(canvas) {
     const c = worldToScreen(G, w.x, w.y);
     const r = (w.radius + 14) * G.camera.zoom;
     ctx.save();
+    // Expanding pulse ring: radius grows with progress across the full scan
+    // range, alpha fading as the scan completes.
+    const pulseR = G.scan.progress * scanRangeOf(G.ship) * G.camera.zoom;
+    ctx.strokeStyle = `rgba(159, 212, 255, ${(0.75 * (1 - G.scan.progress)).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(1, pulseR), 0, Math.PI * 2);
+    ctx.stroke();
     ctx.strokeStyle = 'rgba(120, 220, 255, 0.9)';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -432,6 +518,8 @@ export function createRenderer(canvas) {
   }
 
   function render(G) {
+    // Per-frame render flags: set fresh every frame by the draw calls below.
+    G.routeDrawn = false;
     const shakeX = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
     const shakeY = G.shake > 0 ? (Math.random() - 0.5) * G.shake : 0;
     ctx.save();

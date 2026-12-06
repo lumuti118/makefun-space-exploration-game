@@ -32,17 +32,20 @@ export function updateScan(G, dt) {
   const ship = G.ship;
   if (G.state !== 'play' || (G.docked && G.docked.kind === 'station')) {
     G.scan = null;
+    G.scanPulse = 0;
     return null;
   }
   const target = nearestWreckInRange(G);
   if (!G.scanKey || !target) {
     G.scan = null;
+    G.scanPulse = 0;
     return null;
   }
   if (!G.scan || G.scan.wreck !== target) {
     G.scan = { wreck: target, progress: 0 };
   }
   G.scan.progress += dt / scanTimeOf(ship);
+  G.scanPulse = G.scan.progress;
   // Ping particles while scanning.
   if (Math.random() < 0.35) {
     G.particles.push({
@@ -56,6 +59,7 @@ export function updateScan(G, dt) {
   if (G.scan.progress >= 1) {
     const wreck = target;
     G.scan = null;
+    G.scanPulse = 0;
     return resolveScan(G, wreck);
   }
   return null;

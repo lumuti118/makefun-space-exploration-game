@@ -24,7 +24,9 @@ function bar(ctx, x, y, w, h, frac, fill, label, text) {
 
 // Objectives: what the run has banked, and the nearest unscanned wreck.
 // THE ARK once all 3 key fragments are held.
-function objectivesOf(G) {
+// Exported: the screenshot path in main.js needs objectives BEFORE the first
+// render (drawNextArrow reads them), and drawHUD only sets them after.
+export function objectivesOf(G) {
   const wrecks = G.world.wrecks;
   const wrecksSalvaged = wrecks.filter((w) => w.salvaged).length;
   const fragments = G.ship.fragments;
@@ -134,14 +136,23 @@ export function drawHUD(G, ctx) {
   );
 
   // Top-right: mission clock + score + kills + ring.
+  G.arkWindow = Math.max(0, CONFIG.timeBonusWindowSec - G.time);
+  const streak = G.streak || 0;
+  const streakGain = G.streakGain || 0;
+  G.streakShown = streak >= 2;
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`TIME ${fmtClock(G.time)}`, W - 14, 26);
-  ctx.fillText(`SCORE ${scoreOf(G)} · KILLS ${ship.kills || 0}`, W - 14, 44);
+  ctx.fillText(`ARK WINDOW ${fmtClock(G.arkWindow)}`, W - 14, 26);
+  ctx.fillText(`SCORE ${scoreOf(G)} · KILLS ${ship.kills || 0}`, W - 14, G.streakShown ? 40 : 44);
+  if (G.streakShown) {
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(`STREAK x${streak} · +${streakGain}`, W - 14, 56);
+  }
   ctx.fillStyle = '#9fb4c9';
   ctx.font = '12px monospace';
-  ctx.fillText(`RING: ${G.ring.toUpperCase()}`, W - 14, 62);
+  ctx.fillText(`RING: ${G.ring.toUpperCase()}`, W - 14, G.streakShown ? 72 : 62);
 
   // Route fuel preview: what the plotted route costs, under the decision box.
   if (G.navTarget && G.routePreview) {
@@ -277,8 +288,10 @@ function drawShop(G, ctx) {
   // Opaque backdrop: nothing behind the shop may show through.
   ctx.fillStyle = 'rgb(2, 6, 16)';
   ctx.fillRect(0, 0, W, H);
-  const w = 760;
+  const w = 1120;
   const h = 470;
+  G.shopW = w;
+  G.shopH = h;
   const x = W / 2 - w / 2;
   const y = H / 2 - h / 2;
   ctx.fillStyle = '#0b1526';
@@ -293,33 +306,94 @@ function drawShop(G, ctx) {
   ctx.fillStyle = '#ffffff';
   ctx.font = '13px monospace';
   ctx.fillText(`CREDITS ${ship.credits}    FUEL ${Math.ceil(ship.fuel)} / ${fuelMaxOf(ship)}    HULL ${Math.ceil(ship.hull)} / ${hullMaxOf(ship)}`, W / 2, y + 60);
+  // v6: the streak readout lives inside the shop too — drawHUD returns
+  // early while the shop is open, so the top-right STREAK line never
+  // renders there. Same gold style, one small line under the stats; the
+  // hint + headers + rows below shift down to make room for it.
+  G.streakShown = (G.streak || 0) >= 2;
+  if (G.streakShown) {
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(`STREAK x${G.streak} · +${G.streakGain || 0}`, W / 2, y + 78);
+  }
   ctx.fillStyle = '#9fd4ff';
   ctx.font = '12px monospace';
-  ctx.fillText('Press 1-8 to buy · FUEL 1cr each: press B to buy 20 · X to undock', W / 2, y + 80);
+  ctx.fillText('Press 1-8 to buy · FUEL 1cr each: press B to buy 20 · X to undock', W / 2, y + 96);
+
+  // Column headers share the y + 112 baseline; content starts at y + 130.
+  // Left column: MOTH LOADOUT (x + 16, width 180).
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('MOTH LOADOUT', x + 16, y + 112);
+  const owned = CONFIG.upgrades.filter((u) => (ship.upgrades[u.id] || 0) >= 1);
+  ctx.font = '12px monospace';
+  if (owned.length === 0) {
+    ctx.fillStyle = '#9fb4c9';
+    ctx.fillText('STOCK LOADOUT', x + 16, y + 130);
+  } else {
+    owned.forEach((u, i) => {
+      const level = ship.upgrades[u.id] || 0;
+      const pips = '●'.repeat(level) + '○'.repeat(u.max - level);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${u.name} ${pips}`, x + 16, y + 130 + i * 20);
+    });
+  }
+  // Divider: left column | center column.
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 204, y + 108);
+  ctx.lineTo(x + 204, y + h - 40);
+  ctx.stroke();
+
+  // Center column: the 8 upgrade rows (x + 212, width 540).
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('UPGRADES', x + 212, y + 112);
   CONFIG.upgrades.forEach((u, i) => {
-    const rowY = y + 104 + i * 40;
+    const rowY = y + 130 + i * 38;
     const level = ship.upgrades[u.id] || 0;
     const price = upgradePrice(ship, u);
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.0)';
-    ctx.fillRect(x + 16, rowY, w - 32, 40);
+    ctx.fillRect(x + 212, rowY, 540, 38);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 14px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${i + 1}. ${u.name}`, x + 30, rowY + 15);
+    ctx.fillText(`${i + 1}. ${u.name}`, x + 226, rowY + 15);
     ctx.fillStyle = '#9fb4c9';
     ctx.font = '12px monospace';
-    ctx.fillText(u.desc, x + 30, rowY + 30);
+    ctx.fillText(u.desc, x + 226, rowY + 30);
     ctx.fillStyle = '#ffd76a';
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'right';
     const pips = '●'.repeat(level) + '○'.repeat(u.max - level);
-    ctx.fillText(pips, x + w - 130, rowY + 15);
+    ctx.fillText(pips, x + 212 + 540 - 104, rowY + 15);
     ctx.fillStyle = price === null ? '#5a7a92' : ship.credits >= price ? '#7fd4a8' : '#ff8a7a';
-    ctx.fillText(price === null ? 'MAXED' : `${price} cr`, x + w - 30, rowY + 15);
+    ctx.fillText(price === null ? 'MAXED' : `${price} cr`, x + 212 + 540 - 14, rowY + 15);
     ctx.fillStyle = '#9fb4c9';
     ctx.font = '11px monospace';
-    ctx.fillText(price === null ? '' : `next: ${price} cr`, x + w - 30, rowY + 30);
+    ctx.fillText(price === null ? '' : `next: ${price} cr`, x + 212 + 540 - 14, rowY + 30);
   });
+  // Divider: center column | right column.
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 760, y + 108);
+  ctx.lineTo(x + 760, y + h - 40);
+  ctx.stroke();
+
+  // Right column: MARA SAYS (x + 768, width 336) — one squeezed line.
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('MARA SAYS', x + 768, y + 112);
+  ctx.fillStyle = '#bfe9ff';
+  ctx.font = '10px monospace';
+  const quote = G.radio ? G.radio.text : "Mara: 'Spend it well.'";
+  ctx.fillText(quote, x + 768, y + 130, 320);
+
   ctx.fillStyle = '#9fb4c9';
   ctx.font = '12px monospace';
   ctx.textAlign = 'center';

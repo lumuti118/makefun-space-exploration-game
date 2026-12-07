@@ -24,6 +24,17 @@ is plotted, a thick dashed route line that reads **SLINGSHOT** where it
 threads Ember's gravity-assist belt, an expanding pulse ring while the
 scanner runs, and an orange exhaust trail behind the ship under thrust.
 
+v5 adds a live **ARK WINDOW** countdown, a gold **NEXT** arrow pointing at
+the nearest objective with its distance, a **STREAK xN · +NNN** readout for
+unbroken scan/salvage runs, and a wider Harborlight shop with a
+**MOTH LOADOUT** column and Mara's advice on the side.
+
+v6 stages the salvage shot mid-scan — a live scan ring on KESTREL-9, with
+the log, banner and radio rewritten so nothing claims the scan already
+finished — shortens the longest discovery-log lines so none is squeezed
+past the 284px panel, and shows the gold **STREAK** readout inside the shop
+panel as well.
+
 ## How to play
 
 - **Plot a route**: click anywhere and the game draws your predicted

@@ -41,6 +41,12 @@ export function applyShot(G, name) {
   G.scan = null;
   G.salvage = null;
   G.navTarget = null;
+  // v5 streak: staged per scene below, honest against the scene's log —
+  // the streak counts the consecutive scan/salvage successes the log shows,
+  // and the gain is the resources those salvages banked (fuel cells x18,
+  // parts 1:1). Default is a cold start (no streak yet).
+  G.streak = 0;
+  G.streakGain = 0;
   // Combat: staged per scene below; default is a clean sky.
   G.drones = [];
   G.bolts = [];
@@ -58,10 +64,14 @@ export function applyShot(G, name) {
     G.ship.fragments = 1;
     G.ship.totalSalvage = 125;
     setLog(G, [
-      'Salvaged KESTREL-9: +54 fuel, crew log recovered',
-      'Scanned KESTREL-9: 3 fuel cells + crew log',
-      'Scanned TUMBLEWEED: 3 fuel cells + 30 salvage parts',
+      'Salvaged KESTREL-9: +54 fuel',
+      'Scanned KESTREL-9: 3 fuel cells',
+      'Scanned TUMBLEWEED: 3 fuel cells',
     ]);
+    // Streak x3, +54: scanned KESTREL-9 (x1), salvaged it (x2, +54 fuel
+    // from 3 cells x 18), scanned TUMBLEWEED (x3) — no break since.
+    G.streak = 3;
+    G.streakGain = 54;
     G.radio = { text: "Mara: 'Slingshot looks clean, MOTH. Ember will do the rest — save your fuel.'", until: 9999 };
     // Staged log says KESTREL-9 was salvaged and TUMBLEWEED scanned — stage
     // the wrecks to match, so the OBJECTIVES block agrees with the log (and
@@ -104,13 +114,24 @@ export function applyShot(G, name) {
     ];
   } else if (name === 'salvage') {
     const wreck = W.wrecks.find((w) => w.name === 'KESTREL-9');
-    wreck.scanned = true;
-    wreck.known = '3 fuel cells + crew log';
+    // v6: the scan of KESTREL-9 is IN PROGRESS — the wreck stays unscanned
+    // (scanned=false, no known contents yet), so nothing in the scene may
+    // claim the scan already finished. Staging the ring on another wreck is
+    // not possible here: the nearest unscanned wreck, TUMBLEWEED, sits 364px
+    // from the docked ship, outside the 230px scan range (scan caps at
+    // range + radius = 252px), so the running scan IS the KESTREL-9 scan.
+    // Scanning while docked at a wreck is legal in real play: updateScan
+    // only blocks docked-at-station.
+    G.scan = { wreck, progress: 0.45 };
+    G.scanPulse = 0.45;
     setShip(G, wreck.x + 34, wreck.y + 10, 0, 0, Math.PI);
     // Frame the dock cleanly: shift the camera so no planet is clipped at
-    // the left edge and no label sits against the log panel.
+    // the left edge and no label sits against the log panel — and, in v6,
+    // down 100px so the scan ring (pulse 0.45 x 230 = 104px) and its
+    // SCANNING… label clear the center banner (bottom edge y=220):
+    // wreck lands at screen y=330, pulse top at 226, label at 286.
     G.camera.x = G.ship.x + 70;
-    G.camera.y = G.ship.y - 30;
+    G.camera.y = G.ship.y - 100;
     G.docked = { kind: 'wreck', wreck };
     G.ship.fuel = 48;
     G.ship.hull = 92;
@@ -119,15 +140,19 @@ export function applyShot(G, name) {
     G.ship.fragments = 0;
     G.ship.totalSalvage = 0;
     setLog(G, [
-      'Docked KESTREL-9 — hold SPACE to salvage',
-      'Scanned KESTREL-9: 3 fuel cells + crew log',
+      'Docked KESTREL-9 — scanning…',
+      'Departed Harborlight',
     ]);
+    // Streak x0, +0: the KESTREL-9 scan is still running — no completed
+    // scan/salvage success yet, so there is no streak to show.
+    G.streak = 0;
+    G.streakGain = 0;
     G.banner = {
-      text: 'DISCOVERED: KESTREL-9 — 3 FUEL CELLS + CREW LOG',
-      sub: 'Hold SPACE to salvage the wreck',
+      text: 'SCANNING: KESTREL-9',
+      sub: 'The scanner is reading the wreck',
       until: 9999,
     };
-    G.radio = { text: "Mara: 'Kestrel's tanks are still half full. Take them. Fly home.'", until: 9999 };
+    G.radio = { text: "Mara: 'Easy, MOTH. Let the scanner finish before you touch anything.'", until: 9999 };
   } else if (name === 'shop') {
     const s = W.station;
     setShip(G, s.x + 30, s.y, 0, 0, Math.PI);
@@ -145,10 +170,14 @@ export function applyShot(G, name) {
     meridian.scanned = true;
     meridian.salvaged = true;
     setLog(G, [
-      'Sold salvage at Harborlight: +160 credits',
-      'Salvaged MERIDIAN: +60 salvage, crew log recovered',
-      'Scanned MERIDIAN: 60 salvage parts + crew log',
+      'Sold salvage: +160 credits',
+      'Salvaged MERIDIAN: +60 salvage',
+      'Scanned MERIDIAN: 60 salvage parts',
     ]);
+    // Streak x2, +60: scanned MERIDIAN (x1), salvaged it (x2, +60 parts).
+    // Selling the cargo at the dock does not break or add to the streak.
+    G.streak = 2;
+    G.streakGain = 60;
     G.radio = { text: "Mara: 'Back in one piece. Spend it well — the outer ring won't wait.'", until: 9999 };
   } else if (name === 'ark') {
     const ark = W.ark;
@@ -169,10 +198,15 @@ export function applyShot(G, name) {
     }
     G.navTarget = { x: ark.x, y: ark.y };
     setLog(G, [
-      'Salvaged HOLLOW SAINT: ARK KEY 3/3 — the Ark is open',
+      'Salvaged HOLLOW SAINT: ARK KEY 3/3',
       'Salvaged SABLE: ARK KEY 2/3',
       "Salvaged WIDOW'S WALK: ARK KEY 1/3",
     ]);
+    // Streak x3, +198: three key-wreck salvages in a row — SABLE +36 fuel
+    // (2 cells x 18), WIDOW'S WALK +72 (4 cells), HOLLOW SAINT +90
+    // (5 cells). No damage taken since, so the streak stands.
+    G.streak = 3;
+    G.streakGain = 198;
     G.banner = {
       text: 'ARK KEY 3/3 — DOCKING CLEARANCE GRANTED',
       sub: 'Plot a course to the Ark. The storm is behind you now.',

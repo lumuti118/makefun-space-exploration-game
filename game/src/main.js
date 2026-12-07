@@ -13,7 +13,7 @@ import { radioFor, crewLogText } from './radio.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { createRenderer } from './render.js';
-import { drawHUD, drawTitle, drawEnd } from './hud.js';
+import { drawHUD, drawTitle, drawEnd, objectivesOf } from './hud.js';
 import { applyShot } from './shots.js';
 import { initCombat, stepCombat, spawnWave } from './combat.js';
 import { mulberry32 } from './random.js';
@@ -75,6 +75,10 @@ function createGame(canvas) {
     flags: {},
     rescued: false,
     // v4 HUD/render state (fresh every frame by drawHUD / render / updateScan).
+    // v5 streak: display-only counter, incremented on scan/salvage success,
+    // reset when the hull takes damage (see update()).
+    streak: 0,
+    streakGain: 0,
     objectives: null,
     routePreview: null,
     routeDrawn: false,
@@ -123,6 +127,8 @@ function startGame() {
   G.routeDrawn = false;
   G.reaperNear = 0;
   G.scanPulse = 0;
+  G.streak = 0;
+  G.streakGain = 0;
   addLog(G, 'Departed Harborlight — 12 wrecks, 1 Ark, 1 tank of fuel');
   setRadio(G, radioFor('start'), 8);
 }
@@ -154,6 +160,8 @@ function restart() {
   G.routeDrawn = false;
   G.reaperNear = 0;
   G.scanPulse = 0;
+  G.streak = 0;
+  G.streakGain = 0;
   startGame();
 }
 
@@ -280,16 +288,24 @@ function update(G, dt) {
     if (ev === 'stranded') rescue(G);
     if (ev === 'hull-zero') {
       addLog(G, 'HULL BREACH — MOTH is coming apart');
+      G.streak = 0;
+      G.streakGain = 0;
       rescue(G);
     }
     if (ev === 'debris-hit') {
+      G.streak = 0;
+      G.streakGain = 0;
       G.audio?.thud();
       if (!G.flags.debris) {
         G.flags.debris = true;
         setRadio(G, radioFor('debris'), 6);
       }
     }
-    if (ev === 'star-hit' || ev === 'planet-hit') G.audio?.thud();
+    if (ev === 'star-hit' || ev === 'planet-hit') {
+      G.streak = 0;
+      G.streakGain = 0;
+      G.audio?.thud();
+    }
   }
   if (G.state !== 'play') return;
 
@@ -311,7 +327,11 @@ function update(G, dt) {
         setBanner(G, 'REAPER DOWN', '+8 salvage, +5 credits', 3);
       }
     }
-    if (ev.type === 'hull-hit') G.audio?.thud();
+    if (ev.type === 'hull-hit') {
+      G.streak = 0;
+      G.streakGain = 0;
+      G.audio?.thud();
+    }
   }
 
   // Thrust audio.
@@ -321,14 +341,20 @@ function update(G, dt) {
   // Scan + salvage.
   const discovery = updateScan(G, dt);
   if (discovery) {
+    G.streak += 1;
     if (!G.flags.firstScan) {
       G.flags.firstScan = true;
       setRadio(G, radioFor('firstScan'), 6);
     }
     setBanner(G, `SCANNED: ${discovery.wreck.name}`, discovery.summary, 4);
   }
+  const before = { fuel: G.ship.fuel, parts: G.ship.totalSalvage, credits: G.ship.credits };
   const salvaged = updateSalvage(G, dt);
   if (salvaged) {
+    G.streak += 1;
+    G.streakGain += Math.max(0, Math.round(G.ship.fuel - before.fuel))
+      + (G.ship.totalSalvage - before.parts)
+      + Math.max(0, G.ship.credits - before.credits);
     G.audio?.chime();
     setBanner(G, salvaged.text, null, 5);
     if (!G.flags.firstSalvage) {
@@ -421,6 +447,8 @@ function frame(t) {
   update(G, dt);
   renderer.render(G);
   if (G.state === 'play' || G.shopOpen) drawHUD(G, ctx);
+  // Next-target arrow last: on top of the banner + HUD, never under them.
+  renderer.drawNextArrow(G);
   if (G.state === 'title') drawTitle(G, ctx);
   if (G.state === 'win') drawEnd(G, ctx, 'win');
   if (G.state === 'stranded') drawEnd(G, ctx, 'stranded');
@@ -541,6 +569,18 @@ window.__debug = {
     routeDrawn: G.routeDrawn,
     reaperNear: G.reaperNear,
     scanPulse: Math.round((G.scanPulse || 0) * 100) / 100,
+    // v6: the live scan itself (staged in shot mode, set by updateScan in
+    // play), so the play-test can assert which wreck is being scanned.
+    scan: G.scan ? { wreck: G.scan.wreck.name, progress: Math.round(G.scan.progress * 100) / 100 } : null,
+    // v5 fields: streak (set by update), arkWindow + streakShown (set by
+    // drawHUD, or by drawShop while the shop is open), shopW (set by
+    // drawShop), nextArrow (set by render).
+    streak: G.streak,
+    streakGain: G.streakGain,
+    streakShown: !!G.streakShown,
+    arkWindow: G.arkWindow,
+    shopW: G.shopW,
+    nextArrow: G.nextArrow ? { ...G.nextArrow } : null,
     log: G.log.slice(0, 3).map((e) => e.text),
     upgrades: { ...G.ship.upgrades },
   }),
@@ -549,8 +589,16 @@ window.__debug = {
 // Screenshot mode: stage one fixed scene, render it once, signal readiness.
 if (shotName) {
   applyShot(G, shotName);
+  // REVISE (v5, from measured screenshots): the renderer runs BEFORE drawHUD
+  // here, so G.objectives was still null and drawNextArrow bailed — the NEXT
+  // arrow never appeared in any screenshot. Compute objectives first; drawHUD
+  // recomputes the same values right after.
+  G.objectives = objectivesOf(G);
   renderer.render(G);
   drawHUD(G, ctx);
+  // Arrow after the HUD: in the ark shot the banner used to paint over the
+  // "NEXT: THE ARK ..." label, ghosting both lines.
+  renderer.drawNextArrow(G);
   window.__shotReady = true;
 } else {
   requestAnimationFrame(frame);

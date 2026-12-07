@@ -45,6 +45,14 @@ export function createRenderer(canvas) {
     if (inRect(W - 312, 78, W - 12, 210)) return true; // discovery log panel
     if (inRect(W / 2 - 170, 10, W / 2 + 170, 50)) return true; // decision box
     if (inRect(12, 12, 242, 52)) return true; // top-left fuel/hull bars
+    // v6: the center banner (hud.js — rect W/2±310, H/2-84..H/2-20) is
+    // painted by drawHUD AFTER render, so a world label under it ghosts
+    // through its 0.65-alpha background — in the salvage shot the EMBER
+    // label showed inside the SCANNING banner. Skip labels under a live
+    // banner the same way as under the other HUD panels; in live play a
+    // banner only lasts a few seconds, so the label just blinks out briefly.
+    if (G.banner && G.time < G.banner.until
+      && inRect(W / 2 - 310, H / 2 - 84, W / 2 + 310, H / 2 - 20)) return true;
     if (text) {
       const halfW = ctx.measureText(text).width / 2;
       if (sx - halfW < 8 || sx + halfW > W - 8) return true;
@@ -308,7 +316,87 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawShip(G) {
+  function drawNextArrow(G) {
+  G.nextArrow = null;
+  if (G.state !== 'play' || G.shopOpen || !G.objectives) {
+    return;
+  }
+
+  const name = G.objectives.next;
+  let target;
+  if (name === 'THE ARK') {
+    target = G.world.ark;
+  } else {
+    target = G.world.wrecks.find((wreck) => wreck.name === name);
+    if (!target || target.salvaged) {
+      return;
+    }
+  }
+
+  const dx = target.x - G.ship.x;
+  const dy = target.y - G.ship.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 60) {
+    return;
+  }
+
+  const angle = Math.atan2(dy, dx);
+  const roundedDist = Math.round(dist);
+  G.nextArrow = { name, dist: roundedDist, angle };
+
+  const S = worldToScreen(G, G.ship.x, G.ship.y);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const chevronX = S.x + cos * 52;
+  const chevronY = S.y + sin * 52;
+
+  ctx.save();
+  ctx.translate(chevronX, chevronY);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(7, 0);
+  ctx.lineTo(-7, -8);
+  ctx.lineTo(-7, 8);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd76a';
+  ctx.fill();
+  ctx.strokeStyle = '#6b4f16';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  let textX = Math.max(90, Math.min(G.viewW - 90, S.x + cos * 78));
+  let textY = Math.max(24, Math.min(G.viewH - 12, S.y + sin * 78));
+  ctx.save();
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd76a';
+  // Banner dodge: the center banner (hud.js — rect W/2±310, H/2-84..H/2-20)
+  // is drawn UNDER this label (drawNextArrow runs after drawHUD), so a label
+  // landing on it sits on top of the banner text — in the Ark shot the gold
+  // NEXT label fell exactly on the banner sub-line. If the label box really
+  // overlaps the live banner, drop it just below the banner's bottom edge:
+  // still gold, still next to the chevron, now readable. Fires only on a
+  // real overlap, so every other shot is untouched.
+  if (G.banner && G.time < G.banner.until) {
+    const labelText = `NEXT: ${name} ${roundedDist}m`;
+    const halfW = ctx.measureText(labelText).width / 2;
+    const bx0 = G.viewW / 2 - 310;
+    const bx1 = G.viewW / 2 + 310;
+    const by0 = G.viewH / 2 - 84;
+    const by1 = G.viewH / 2 - 20;
+    const overlaps = textX + halfW + 4 > bx0 && textX - halfW - 4 < bx1
+      && textY + 12 > by0 && textY - 12 < by1;
+    if (overlaps) {
+      textY = Math.min(G.viewH - 12, by1 + 14);
+    }
+  }
+  ctx.fillText(`NEXT: ${name} ${roundedDist}m`, textX, textY);
+  ctx.restore();
+}
+
+function drawShip(G) {
     const ship = G.ship;
     const c = worldToScreen(G, ship.x, ship.y);
     ctx.save();
@@ -548,5 +636,8 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  return { render, worldToScreen };
+  // drawNextArrow is exposed (not called inside render): main.js calls it
+  // AFTER drawHUD, so the chevron + NEXT label sit on top of the banner and
+  // HUD panels instead of being painted over by them.
+  return { render, worldToScreen, drawNextArrow };
 }
